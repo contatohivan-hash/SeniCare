@@ -13,6 +13,7 @@ import '../../domain/dose_schedule.dart';
 import '../../domain/medicamento.dart';
 import '../../services/indicar_app.dart';
 import '../../services/notification_service.dart';
+import 'seletor_de_tema.dart';
 
 class AjustesScreen extends ConsumerWidget {
   const AjustesScreen({super.key});
@@ -24,7 +25,9 @@ class AjustesScreen extends ConsumerWidget {
       preferenciasProvider.notifier,
     );
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         ConteudoResponsivo(
           child: Column(
@@ -40,21 +43,9 @@ class AjustesScreen extends ConsumerWidget {
                   children: [
                     Text('Tema', style: context.textos.titleSmall),
                     const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final t in TemaApp.values) ...[
-                          Expanded(
-                            child: _OpcaoTema(
-                              tema: t,
-                              selecionado: p.tema == t,
-                              onTap: () => ctrl.definirTema(t),
-                            ),
-                          ),
-                          if (t != TemaApp.values.last)
-                            const SizedBox(width: 10),
-                        ],
-                      ],
+                    SeletorDeTema(
+                      selecionado: p.tema,
+                      aoEscolher: ctrl.definirTema,
                     ),
                     const Divider(height: 36),
                     Row(
@@ -206,45 +197,35 @@ class AjustesScreen extends ConsumerWidget {
 
               const CabecalhoSecao('Sobre'),
               Cartao(
-                child: Row(
+                child: Column(
                   children: [
-                    const SeloMarca(tamanho: 56),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('SeniCare', style: context.textos.titleMedium),
-                          Text(
-                            'Seus dados ficam só neste aparelho.',
-                            style: context.textos.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      // Página de licenças no fundo do tema e sem passar
-                      // por baixo dos botões do Android.
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => FundoDoTema(
-                            child: SafeArea(
-                              top: false,
-                              child: LicensePage(
-                                applicationName: 'SeniCare',
-                                applicationIcon: const Padding(
-                                  padding: EdgeInsets.all(12),
-                                  child: SeloMarca(tamanho: 64),
-                                ),
-                                applicationLegalese:
-                                    '© 2026 $desenvolvedor. Todos os direitos '
-                                    'reservados.',
+                    Row(
+                      children: [
+                        const SeloMarca(tamanho: 56),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'SeniCare',
+                                style: context.textos.titleMedium,
                               ),
-                            ),
+                              Text(
+                                'Seus dados ficam só neste aparelho.',
+                                style: context.textos.bodySmall,
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      child: const Text('Licenças'),
+                      ],
+                    ),
+                    const Divider(height: 24),
+                    ListTile(
+                      leading: const Icon(Icons.description_outlined),
+                      title: const Text('Licenças'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => _abrirLicencas(context),
                     ),
                   ],
                 ),
@@ -255,6 +236,26 @@ class AjustesScreen extends ConsumerWidget {
       ],
     );
   }
+
+  Future<void> _abrirLicencas(BuildContext context) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => const FundoDoTema(
+            child: SafeArea(
+              top: false,
+              child: LicensePage(
+                applicationName: 'SeniCare',
+                applicationIcon: Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SeloMarca(tamanho: 64),
+                ),
+                applicationLegalese:
+                    '© 2026 $desenvolvedor. Todos os direitos reservados.',
+              ),
+            ),
+          ),
+        ),
+      );
 
   Future<void> _compartilharLista(BuildContext context, WidgetRef ref) async {
     final List<Medicamento> meds = await ref.read(repositorioProvider).ativos();
@@ -316,95 +317,6 @@ Future<void> _indicar(BuildContext context) async {
   }
 }
 
-class _OpcaoTema extends StatelessWidget {
-  final TemaApp tema;
-  final bool selecionado;
-  final VoidCallback onTap;
-
-  const _OpcaoTema({
-    required this.tema,
-    required this.selecionado,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final CoresSeniCare previa = coresDoTema(tema);
-    final c = context.cores;
-    return Semantics(
-      selected: selecionado,
-      button: true,
-      label: 'Tema ${tema.rotulo}',
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Column(
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  height: 64,
-                  decoration: previa.decoracaoDeFundo.copyWith(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: selecionado ? c.destaque : c.borda,
-                      width: selecionado ? 3 : 1.2,
-                    ),
-                  ),
-                  alignment: Alignment.center,
-                  child: Container(
-                    width: 40,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: previa.superficie,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: previa.borda),
-                    ),
-                  ),
-                ),
-                // O ✓ fica sobre o canto do bloco, não ao lado do nome: na
-                // fonte grande ele empurrava o rótulo para duas linhas e o
-                // bloco escolhido subia em relação aos outros.
-                if (selecionado)
-                  Positioned(
-                    top: -7,
-                    right: -7,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: c.tema == TemaApp.claro ? Colors.white : c.fundo,
-                      ),
-                      child: Icon(
-                        Icons.check_circle_rounded,
-                        size: 24,
-                        color: c.destaque,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            // Uma linha só, encolhendo se a fonte for muito grande: os três
-            // rótulos ficam sempre na mesma altura.
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                tema.rotulo,
-                maxLines: 1,
-                style: context.textos.labelLarge?.copyWith(
-                  fontWeight: selecionado ? FontWeight.w800 : FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _SaudeDoAlarme extends ConsumerWidget {
   const _SaudeDoAlarme();
 
@@ -443,7 +355,8 @@ class _SaudeDoAlarme extends ConsumerWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: OutlinedButton(
-                        onPressed: () => NotificationService()
+                        onPressed: () => ref
+                            .read(notificacoesProvider)
                             .abrirConfiguracaoDePermissao(tipo),
                         child: const Text('Permitir'),
                       ),

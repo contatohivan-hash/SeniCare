@@ -15,10 +15,10 @@ ficam só no aparelho.
 |---|---|
 | **Início** | Agenda do dia dose a dose, com status em texto e ícone (tomada, não tomada, atrasada, hora de tomar, a tomar), progresso do dia e próxima dose. Tocar numa dose permite registrar, corrigir ou desfazer a resposta. |
 | **Cadastro** | Nome com **sugestões de um catálogo offline** (toda a base ativa da **ANVISA** + 521 remédios curados: ~3.560 medicamentos e ~9.400 nomes buscáveis; busca sem acento e por nome comercial — escolher "Microvlar" mantém "Microvlar" no cadastro e mostra o princípio ativo para conferência); **gramatura, quantidade, forma farmacêutica e motivo escolhidos em listas** (padronização para o alarme); horários fixos em dias da semana ou de X em X horas; duração; foto da caixa; estoque. |
-| **Alarme** | Tela cheia com o remédio padronizado ("Losartana · 50 mg · 1 comprimido · Para: Pressão alta") e as respostas Tomei / Adiar 10 min / Não vou tomar. Botões **Tomei** e **Adiar** também na própria notificação. Lembrete 30 min antes (opcional). |
+| **Alarme** | Tela cheia com o remédio padronizado ("Losartana · 50 mg · 1 comprimido · Para: Pressão alta") e as respostas Tomei / Adiar 10 min / Não vou tomar. Botões **Tomei** e **Adiar** também na própria notificação. Toca por **um minuto**; sem resposta, a tela se fecha sozinha e a dose continua na tela inicial como atrasada. Lembrete 30 min antes (opcional). |
 | **Histórico** | Calendário com marcação por dia, doses de cada dia (inclusive de remédios removidos) e **remédios já utilizados** — remover um remédio não apaga o passado. |
 | **Relatório** | Adesão dos últimos 7 dias, dia a dia, compartilhável em texto (WhatsApp, e-mail...). |
-| **Ajustes** | Tema (Padrão azul, Claro, Escuro), tamanho do texto até 160% (somado à acessibilidade do Android), modo de aviso, som, vibração, painel "Saúde do alarme" com cada permissão necessária, estoque, compartilhamento da lista de remédios e **"Indicar o SeniCare"** (envia o próprio arquivo do app pelo WhatsApp, Drive, Quick Share...). |
+| **Ajustes** | Tema com prévia (Padrão azul, Claro, Cinza, Escuro), tamanho do texto até 160% (somado à acessibilidade do Android), modo de aviso, som, vibração, painel "Saúde do alarme" com cada permissão necessária, estoque, compartilhamento da lista de remédios e **"Indicar o SeniCare"** (envia o próprio arquivo do app pelo WhatsApp, Drive, Quick Share...). |
 
 ## Como rodar
 

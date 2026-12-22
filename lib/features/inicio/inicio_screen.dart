@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/componentes.dart';
 import '../../core/estado.dart';
 import '../../core/formatos.dart';
+import '../../core/morph.dart';
 import '../../core/tema.dart';
 import '../../domain/agenda.dart';
 import '../../domain/medicamento.dart';
@@ -26,7 +27,9 @@ class InicioScreen extends ConsumerWidget {
     final AlarmHealth? saude = ref.watch(saudeDoAlarmeProvider).value;
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         ConteudoResponsivo(
           child: Column(
@@ -183,11 +186,15 @@ class _ResumoDoDia extends StatelessWidget {
             label: '${(progresso * 100).round()}% das doses de hoje',
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
-              child: LinearProgressIndicator(
-                value: progresso,
-                minHeight: 12,
-                backgroundColor: c.trilha,
-                color: c.sucesso,
+              child: ValorFluido(
+                valor: progresso,
+                builder: (context, valor) => LinearProgressIndicator(
+                  value: valor,
+                  minHeight: 12,
+                  backgroundColor: c.trilha,
+                  color: c.sucesso,
+                  borderRadius: BorderRadius.circular(8),
+                ),
               ),
             ),
           ),
@@ -293,7 +300,7 @@ class _CartaoDose extends ConsumerWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Icon(icone, color: cor, size: 20),
+                      IconeMorfico(icone: icone, cor: cor, tamanho: 20),
                       const SizedBox(width: 6),
                       Flexible(
                         child: Text(
@@ -387,7 +394,9 @@ Future<void> mostrarAcoesDaDose(
         horarioDose: dose.horario,
       );
       // Se o alarme desta dose ainda estiver tocando/na barra, some.
-      await NotificationService().dispensarAlarmeDaDose(med.id, dose.horario);
+      await ref
+          .read(notificacoesProvider)
+          .dispensarAlarmeDaDose(med.id, dose.horario);
       if (context.mounted) {
         avisar(
           context,
@@ -398,25 +407,26 @@ Future<void> mostrarAcoesDaDose(
       await repo.apagarRegistros(dose.registros.map((r) => r.id));
       // A dose voltou a ficar pendente: se ainda não passou, o alarme dela
       // volta a ser agendado.
-      await NotificationService().sincronizarAlarmes();
+      await ref.read(notificacoesProvider).sincronizarAlarmes();
       if (context.mounted) avisar(context, 'Resposta desfeita.');
     case 'editar':
       await abrirFormularioRemedio(context, medicamento: med);
   }
 }
 
-class _AvisoDePermissao extends StatelessWidget {
+class _AvisoDePermissao extends ConsumerWidget {
   final AlarmHealth saude;
 
   const _AvisoDePermissao({required this.saude});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.cores;
     final String tipo = saude.notificacoes ? 'exactAlarms' : 'notifications';
     return Cartao(
       corDaBorda: c.atencao,
-      onTap: () => NotificationService().abrirConfiguracaoDePermissao(tipo),
+      onTap: () =>
+          ref.read(notificacoesProvider).abrirConfiguracaoDePermissao(tipo),
       child: Row(
         children: [
           Icon(Icons.warning_amber_rounded, color: c.atencao, size: 36),

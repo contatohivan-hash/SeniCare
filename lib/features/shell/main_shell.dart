@@ -7,12 +7,10 @@ import 'dart:isolate';
 import 'dart:ui' show IsolateNameServer;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/componentes.dart';
 import '../../core/estado.dart';
-import '../../core/tema.dart';
 import '../../data/database.dart';
 import '../../services/miui_permission_helper.dart';
 import '../../services/notification_service.dart';
@@ -22,6 +20,7 @@ import '../app.dart';
 import '../historico/historico_screen.dart';
 import '../inicio/inicio_screen.dart';
 import '../remedios/remedios_screen.dart';
+import 'barra_de_vidro.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
@@ -32,14 +31,38 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell>
     with WidgetsBindingObserver {
+  static const List<ItemDaBarra> _itens = [
+    ItemDaBarra(
+      icone: Icons.home_outlined,
+      iconeSelecionado: Icons.home_rounded,
+      rotulo: 'Início',
+    ),
+    ItemDaBarra(
+      icone: Icons.medication_outlined,
+      iconeSelecionado: Icons.medication_rounded,
+      rotulo: 'Remédios',
+    ),
+    ItemDaBarra(
+      icone: Icons.calendar_month_outlined,
+      iconeSelecionado: Icons.calendar_month_rounded,
+      rotulo: 'Histórico',
+    ),
+    ItemDaBarra(
+      icone: Icons.settings_outlined,
+      iconeSelecionado: Icons.settings_rounded,
+      rotulo: 'Ajustes',
+    ),
+  ];
+
   int _aba = 0;
+  final Set<int> _abasVisitadas = {0};
   DateTime? _ultimaSincronizacao;
 
   // Ocorrências com AlarmScreen aberta: o overlay nativo e a notificação de
   // tela cheia disparam juntos — sem isto, abririam duas telas iguais.
   final Set<int> _alarmesAbertos = {};
 
-  final NotificationService _notificacoes = NotificationService();
+  late final NotificationService _notificacoes = ref.read(notificacoesProvider);
 
   /// Recebe "atualizar" do motor de segundo plano (botões da notificação).
   final ReceivePort _porta = ReceivePort();
@@ -125,59 +148,37 @@ class _MainShellState extends ConsumerState<MainShell>
     }
   }
 
+  void _irPara(int aba) => setState(() {
+    _aba = aba;
+    _abasVisitadas.add(aba);
+  });
+
+  Widget _tela(int aba) => switch (aba) {
+    0 => InicioScreen(irParaRemedios: () => _irPara(1)),
+    1 => const RemediosScreen(),
+    2 => const HistoricoScreen(),
+    _ => const AjustesScreen(),
+  };
+
   @override
   Widget build(BuildContext context) {
-    final c = context.cores;
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: c.barraDeStatus.copyWith(
-        systemNavigationBarColor: c.barraNavegacao,
-      ),
+    return FundoDoTema(
       child: Scaffold(
-        body: FundoDoTema(
-          child: SafeArea(
-            bottom: false,
-            child: IndexedStack(
-              index: _aba,
-              children: [
-                InicioScreen(irParaRemedios: () => setState(() => _aba = 1)),
-                const RemediosScreen(),
-                const HistoricoScreen(),
-                const AjustesScreen(),
-              ],
-            ),
-          ),
-        ),
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: c.borda)),
-          ),
-          child: NavigationBar(
-            selectedIndex: _aba,
-            onDestinationSelected: (i) => setState(() => _aba = i),
-            labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon: Icon(Icons.home_rounded),
-                label: 'Início',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.medication_outlined),
-                selectedIcon: Icon(Icons.medication_rounded),
-                label: 'Remédios',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.calendar_month_outlined),
-                selectedIcon: Icon(Icons.calendar_month_rounded),
-                label: 'Histórico',
-              ),
-              NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings_rounded),
-                label: 'Ajustes',
-              ),
+        extendBody: true,
+        body: SafeArea(
+          bottom: false,
+          child: IndexedStack(
+            index: _aba,
+            children: [
+              for (int i = 0; i < _itens.length; i++)
+                _abasVisitadas.contains(i) ? _tela(i) : const SizedBox.shrink(),
             ],
           ),
+        ),
+        bottomNavigationBar: BarraDeVidro(
+          itens: _itens,
+          selecionado: _aba,
+          aoSelecionar: _irPara,
         ),
       ),
     );

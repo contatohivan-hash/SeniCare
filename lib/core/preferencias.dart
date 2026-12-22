@@ -7,6 +7,7 @@ enum TemaApp {
   /// Gradiente azul da marca.
   padrao('Default', 'Padrão'),
   claro('Light', 'Claro'),
+  cinza('Gray', 'Cinza'),
   escuro('Dark', 'Escuro');
 
   /// Valor gravado (mantido igual ao das versões anteriores).

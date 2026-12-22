@@ -96,6 +96,19 @@ class Repositorio {
         );
   }
 
+  Future<bool> doseRespondida(int medicamentoId, DateTime horarioDose) async {
+    final List<RegistroDose> registros =
+        await (_db.select(_db.historico)
+              ..where(
+                (h) =>
+                    h.medicamentoId.equals(medicamentoId) &
+                    h.horarioDose.equalsValue(horarioDose),
+              )
+              ..limit(1))
+            .get();
+    return registros.isNotEmpty;
+  }
+
   /// Desfaz respostas (botão "Desfazer" da Home).
   Future<void> apagarRegistros(Iterable<int> ids) =>
       (_db.delete(_db.historico)..where((h) => h.id.isIn(ids))).go();
@@ -109,13 +122,20 @@ class Repositorio {
 
   /// Respostas de [de] até [ate] (inclusive), para o relatório.
   Future<List<RegistroDose>> registrosEntre(DateTime de, DateTime ate) =>
-      (_db.select(_db.historico)..where(
-            (h) => h.diaReferencia.isBetweenValues(
-              chaveDoDia(de),
-              chaveDoDia(ate),
-            ),
-          ))
-          .get();
+      _registrosEntre(de, ate).get();
+
+  Stream<List<RegistroDose>> observarRegistrosEntre(
+    DateTime de,
+    DateTime ate,
+  ) => _registrosEntre(de, ate).watch();
+
+  SimpleSelectStatement<$HistoricoTable, RegistroDose> _registrosEntre(
+    DateTime de,
+    DateTime ate,
+  ) => _db.select(_db.historico)
+    ..where(
+      (h) => h.diaReferencia.isBetweenValues(chaveDoDia(de), chaveDoDia(ate)),
+    );
 
   /// Por dia: quantas doses ficaram tomadas / não tomadas (marcas do
   /// calendário). Conta só a ÚLTIMA resposta de cada dose — "não vou tomar"

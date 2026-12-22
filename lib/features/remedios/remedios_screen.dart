@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/componentes.dart';
 import '../../core/estado.dart';
 import '../../core/formatos.dart';
+import '../../core/morph.dart';
 import '../../core/tema.dart';
 import '../../domain/dose_schedule.dart';
 import '../../domain/medicamento.dart';
@@ -22,18 +23,28 @@ class RemediosScreen extends ConsumerWidget {
     );
     final bool estoque = ref.watch(preferenciasProvider).estoqueAtivo;
 
+    final double rodape = MediaQuery.paddingOf(context).bottom;
     final bool vazio = meds.value?.isEmpty ?? true;
     return Scaffold(
       // Com a lista vazia, o estado vazio já tem o botão de adicionar.
       floatingActionButton: vazio
           ? null
-          : FloatingActionButton.extended(
-              onPressed: () => abrirFormularioRemedio(context),
-              icon: const Icon(Icons.add_rounded, size: 28),
-              label: const Text('Adicionar remédio'),
+          : Padding(
+              padding: EdgeInsets.only(bottom: rodape),
+              child: ToqueElastico(
+                child: Builder(
+                  builder: (context) => FloatingActionButton.extended(
+                    heroTag: null,
+                    onPressed: () => abrirFormularioRemedio(context),
+                    shape: const StadiumBorder(),
+                    icon: const Icon(Icons.add_rounded, size: 28),
+                    label: const Text('Adicionar remédio'),
+                  ),
+                ),
+              ),
             ),
       body: ListView(
-        padding: const EdgeInsets.only(bottom: 110),
+        padding: EdgeInsets.only(bottom: 88 + rodape),
         children: [
           ConteudoResponsivo(
             child: Column(

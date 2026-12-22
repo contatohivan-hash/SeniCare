@@ -35,21 +35,31 @@ class MainActivity : FlutterActivity() {
     private var pendingMedId: Int? = null
     private var pendingNotificationId: Int? = null
     private var methodChannel: MethodChannel? = null
+    private val toque by lazy { ToqueDoAlarme(this) }
+    private var estavaOculta = true
+    private var abertaPorAlarme = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        if (savedInstanceState != null && isAlarmIntent(intent)) {
+            intent = Intent(this, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
+        }
         super.onCreate(savedInstanceState)
         // Só aparece por cima da tela de bloqueio (e liga a tela) quando foi
         // aberto POR UM ALARME. Antes isso ficava ligado sempre: bastava
         // apertar o botão de energia com o app aberto para qualquer pessoa
         // ver a lista de remédios sem desbloquear o celular. O lado Dart
         // desliga de novo quando a AlarmScreen fecha (setShowOnLockScreen).
-        exibirSobreTelaDeBloqueio(isAlarmIntent(intent))
+        abertaPorAlarme = isAlarmIntent(intent)
+        exibirSobreTelaDeBloqueio(abertaPorAlarme)
         capturarExtrasDeAlarme(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (isAlarmIntent(intent)) exibirSobreTelaDeBloqueio(true)
+        if (isAlarmIntent(intent)) {
+            exibirSobreTelaDeBloqueio(true)
+            if (estavaOculta) abertaPorAlarme = true
+        }
         // App já em execução (launchMode singleTop): a Activity não é
         // recriada, então é aqui que um lançamento por overlay chega quando
         // o app já estava aberto/em background — o lado Dart já está vivo e
@@ -67,13 +77,35 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        estavaOculta = false
+    }
+
+    override fun onStop() {
+        super.onStop()
+        estavaOculta = true
+    }
+
+    override fun onDestroy() {
+        toque.parar()
+        super.onDestroy()
+    }
+
+    private fun recolherAposAlarme() {
+        if (abertaPorAlarme) moveTaskToBack(true)
+        abertaPorAlarme = false
+    }
+
+    private fun veioDosRecentes(intent: Intent): Boolean =
+        intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+
     private fun isAlarmIntent(intent: Intent?): Boolean {
-        if (intent == null) return false
+        if (intent == null || veioDosRecentes(intent)) return false
         if (intent.getIntExtra(EXTRA_ALARM_MED_ID, -1) != -1) return true
         if (intent.action == PLUGIN_SELECT_NOTIFICATION) {
             val payload = intent.getStringExtra(PLUGIN_PAYLOAD) ?: return false
-            return payload.startsWith("alarm:") || payload.startsWith("snooze:") ||
-                payload.startsWith("teste:")
+            return payload.startsWith("alarm:") || payload.startsWith("snooze:")
         }
         return false
     }
@@ -97,8 +129,9 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun capturarExtrasDeAlarme(intent: Intent?) {
-        val medId = intent?.getIntExtra(EXTRA_ALARM_MED_ID, -1) ?: -1
-        val notificationId = intent?.getIntExtra(EXTRA_ALARM_NOTIFICATION_ID, -1) ?: -1
+        if (intent == null || veioDosRecentes(intent)) return
+        val medId = intent.getIntExtra(EXTRA_ALARM_MED_ID, -1)
+        val notificationId = intent.getIntExtra(EXTRA_ALARM_NOTIFICATION_ID, -1)
         if (medId != -1 && notificationId != -1) {
             pendingMedId = medId
             pendingNotificationId = notificationId
@@ -118,6 +151,22 @@ class MainActivity : FlutterActivity() {
                 "apkPath" -> result.success(applicationInfo.sourceDir)
                 "openPermissionSettings" -> {
                     abrirConfiguracao(call.argument<String>("kind"))
+                    result.success(null)
+                }
+                "iniciarToque" -> {
+                    toque.iniciar(
+                        som = call.argument<Boolean>("som") == true,
+                        vibracao = call.argument<Boolean>("vibracao") == true,
+                        duracaoMs = call.argument<Number>("duracaoMs")?.toLong() ?: 0L,
+                    )
+                    result.success(null)
+                }
+                "pararToque" -> {
+                    toque.parar()
+                    result.success(null)
+                }
+                "recolherAposAlarme" -> {
+                    recolherAposAlarme()
                     result.success(null)
                 }
                 "setShowOnLockScreen" -> {

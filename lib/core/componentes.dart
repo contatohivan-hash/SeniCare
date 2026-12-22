@@ -4,14 +4,15 @@
 
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
 import 'preferencias.dart';
+import 'morph.dart';
 import 'tema.dart';
+import 'vidro.dart';
 
 /// Largura máxima do conteúdo: em tablets e celulares deitados o texto não
 /// se estica de ponta a ponta (linhas longas cansam a leitura).
@@ -44,7 +45,6 @@ class ConteudoResponsivo extends StatelessWidget {
   }
 }
 
-/// Fundo da tela conforme o tema (gradiente azul, cinza claro ou escuro).
 class FundoDoTema extends StatelessWidget {
   final Widget child;
 
@@ -52,73 +52,24 @@ class FundoDoTema extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.cores;
-    final Widget fundo = DecoratedBox(
-      decoration: c.decoracaoDeFundo,
-      child: child,
-    );
-    if (c.tema != TemaApp.claro) return fundo;
-    // Tema Claro: "glassmorphism" — manchas de cor suaves atrás dos cards
-    // translúcidos (ver [Cartao]), como luz passando por vidro fosco.
     return Stack(
+      fit: StackFit.expand,
       children: [
-        Positioned.fill(
-          child: RepaintBoundary(
-            child: CustomPaint(painter: const _PintorManchas()),
-          ),
+        RepaintBoundary(
+          child: CustomPaint(painter: PintorDoFundo(context.cores)),
         ),
-        Positioned.fill(child: child),
+        child,
       ],
     );
   }
 }
 
-/// Manchas de luz do fundo do tema Claro (gradientes radiais: já nascem
-/// desfocadas, sem custo de filtro de desfoque).
-class _PintorManchas extends CustomPainter {
-  const _PintorManchas();
+class Cartao extends StatefulWidget {
+  static const BorderRadius _raio = BorderRadius.all(Radius.circular(24));
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFF1F5FC), Color(0xFFE6ECF6)],
-        ).createShader(Offset.zero & size),
-    );
-    void mancha(double x, double y, double raio, Color cor) {
-      final Offset centro = Offset(size.width * x, size.height * y);
-      final double r = size.shortestSide * raio;
-      canvas.drawCircle(
-        centro,
-        r,
-        Paint()
-          ..shader = ui.Gradient.radial(centro, r, [
-            cor,
-            cor.withValues(alpha: 0),
-          ]),
-      );
-    }
-
-    mancha(0.95, 0.06, 0.85, const Color(0x4D1565C0)); // azul da marca
-    mancha(0.0, 0.42, 0.75, const Color(0x3806B6D4)); // ciano
-    mancha(1.0, 0.78, 0.8, const Color(0x2E7C3AED)); // violeta
-    mancha(0.2, 1.0, 0.7, const Color(0x2E1565C0));
-  }
-
-  @override
-  bool shouldRepaint(_PintorManchas oldDelegate) => false;
-}
-
-/// Cartão padrão: superfície sólida com borda visível em todos os temas.
-class Cartao extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
-  final Color? cor;
   final Color? corDaBorda;
 
   const Cartao({
@@ -126,36 +77,61 @@ class Cartao extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(18),
     this.onTap,
-    this.cor,
     this.corDaBorda,
   });
 
   @override
-  Widget build(BuildContext context) {
+  State<Cartao> createState() => _CartaoState();
+}
+
+class _CartaoState extends State<Cartao> {
+  bool _pressionado = false;
+
+  @override
+  Widget build(BuildContext context) => widget.onTap == null
+      ? _vidro(context)
+      : Elastico(pressionado: _pressionado, child: _vidro(context));
+
+  Widget _vidro(BuildContext context) {
     final c = context.cores;
-    final BorderRadius raio = BorderRadius.circular(20);
-    if (c.tema == TemaApp.claro && cor == null) {
-      return _CartaoDeVidro(
-        raio: raio,
-        corDaBorda: corDaBorda ?? c.borda,
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
-      );
-    }
-    return Material(
-      color: cor ?? c.superficie,
-      // No tema Claro, além da borda, uma sombra suave separa o card do
-      // fundo (heurística de Nielsen: visibilidade e clareza dos limites).
-      elevation: c.tema == TemaApp.claro ? 1.5 : 0,
-      shadowColor: const Color(0x33223355),
-      shape: RoundedRectangleBorder(
-        borderRadius: raio,
-        side: BorderSide(color: corDaBorda ?? c.borda, width: 1.2),
+    final Color? sombra = c.sombra;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: Cartao._raio,
+        boxShadow: [
+          if (sombra != null)
+            BoxShadow(
+              color: sombra,
+              blurRadius: 16,
+              blurStyle: BlurStyle.outer,
+            ),
+        ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(padding: padding, child: child),
+      child: CustomPaint(
+        foregroundPainter: PintorAresta(
+          raio: Cartao._raio,
+          borda: widget.corDaBorda ?? c.borda,
+          brilho: c.brilhoDaBorda,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: Cartao._raio,
+          clipBehavior: Clip.antiAlias,
+          child: Ink(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: c.vidro,
+              ),
+            ),
+            child: InkWell(
+              onTap: widget.onTap,
+              onHighlightChanged: (v) => setState(() => _pressionado = v),
+              child: Padding(padding: widget.padding, child: widget.child),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -312,92 +288,6 @@ class SeloMarca extends StatelessWidget {
   }
 }
 
-/// Card de vidro do tema Claro: branco translúcido sobre as manchas do
-/// fundo, borda visível (3:1) com um brilho branco por dentro — a "aresta"
-/// do vidro — e sombra só do lado de fora (não suja o vidro).
-class _CartaoDeVidro extends StatelessWidget {
-  final BorderRadius raio;
-  final Color corDaBorda;
-  final VoidCallback? onTap;
-  final Widget child;
-
-  const _CartaoDeVidro({
-    required this.raio,
-    required this.corDaBorda,
-    required this.onTap,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: raio,
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x2E1E3A8A),
-            blurRadius: 16,
-            blurStyle: BlurStyle.outer,
-          ),
-        ],
-      ),
-      child: CustomPaint(
-        foregroundPainter: _PintorAresta(raio, corDaBorda),
-        child: Material(
-          color: const Color(0xA6FFFFFF), // branco 65%
-          borderRadius: raio,
-          clipBehavior: Clip.antiAlias,
-          child: DecoratedBox(
-            // Reflexo: mais claro no canto de cima, como luz no vidro.
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0x80FFFFFF), Color(0x00FFFFFF)],
-              ),
-            ),
-            child: InkWell(onTap: onTap, child: child),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _PintorAresta extends CustomPainter {
-  final BorderRadius raio;
-  final Color cor;
-
-  const _PintorAresta(this.raio, this.cor);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final RRect fora = raio.toRRect(Offset.zero & size).deflate(0.6);
-    canvas.drawRRect(
-      fora,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = cor,
-    );
-    final Rect r = Offset.zero & size;
-    canvas.drawRRect(
-      fora.deflate(1.4),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFFFFFF), Color(0x00FFFFFF)],
-        ).createShader(r),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PintorAresta old) => old.cor != cor || old.raio != raio;
-}
-
 /// Avatar circular do remédio: a foto (decodificada já no tamanho exibido)
 /// ou, sem foto / arquivo apagado, o ícone de cápsula.
 class AvatarRemedio extends StatelessWidget {
@@ -526,7 +416,10 @@ Widget comTemaDeJanela(BuildContext context, Widget child) {
 Future<T?> mostrarDialogo<T>(BuildContext context, WidgetBuilder builder) =>
     showDialog<T>(
       context: context,
-      builder: (ctx) => comTemaDeJanela(context, Builder(builder: builder)),
+      builder: (ctx) => comTemaDeJanela(
+        context,
+        SurgimentoLiquido(child: Builder(builder: builder)),
+      ),
     );
 
 Future<T?> mostrarFolha<T>(BuildContext context, WidgetBuilder builder) =>
@@ -534,8 +427,47 @@ Future<T?> mostrarFolha<T>(BuildContext context, WidgetBuilder builder) =>
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => comTemaDeJanela(context, Builder(builder: builder)),
+      builder: (ctx) => comTemaDeJanela(
+        context,
+        _FolhaDeVidro(child: Builder(builder: builder)),
+      ),
     );
+
+class _FolhaDeVidro extends StatelessWidget {
+  final Widget child;
+
+  const _FolhaDeVidro({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.cores;
+    return SafeArea(
+      minimum: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+      child: SurgimentoLiquido(
+        alinhamento: Alignment.bottomCenter,
+        child: VidroLiquido(
+          cor: c.janela.withValues(alpha: 0.86),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 12),
+              Container(
+                width: 40,
+                height: 5,
+                decoration: BoxDecoration(
+                  color: c.textoSecundario.withValues(alpha: 0.5),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Flexible(child: SingleChildScrollView(child: child)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 Future<bool> confirmar(
   BuildContext context, {
@@ -547,6 +479,7 @@ Future<bool> confirmar(
   final bool? ok = await mostrarDialogo<bool>(
     context,
     (ctx) => AlertDialog(
+      scrollable: true,
       title: Text(titulo),
       content: Text(mensagem),
       actions: [
@@ -558,7 +491,9 @@ Future<bool> confirmar(
           style: destrutivo
               ? FilledButton.styleFrom(
                   backgroundColor: ctx.cores.perigo,
-                  foregroundColor: Colors.white,
+                  foregroundColor: ctx.cores.temaEscuro
+                      ? ctx.cores.janela
+                      : Colors.white,
                 )
               : null,
           onPressed: () => Navigator.pop(ctx, true),
@@ -570,8 +505,15 @@ Future<bool> confirmar(
   return ok ?? false;
 }
 
-void avisar(BuildContext context, String mensagem, {bool erro = false}) {
-  ScaffoldMessenger.of(context)
+void avisar(BuildContext context, String mensagem, {bool erro = false}) =>
+    avisarEm(ScaffoldMessenger.of(context), mensagem, erro: erro);
+
+void avisarEm(
+  ScaffoldMessengerState avisos,
+  String mensagem, {
+  bool erro = false,
+}) {
+  avisos
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(

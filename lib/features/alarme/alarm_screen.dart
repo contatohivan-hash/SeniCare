@@ -7,8 +7,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/componentes.dart';
+import '../../core/morph.dart';
+import '../../core/estado.dart';
 import '../../core/formatos.dart';
 import '../../core/tema.dart';
 import '../../data/repositorio.dart';
@@ -19,26 +22,29 @@ import '../../services/notification_service.dart';
 /// pela cor (texto branco em negrito de 26 sp — texto grande, 3,3:1).
 const Color _verdeTomei = Color(0xFF16A34A);
 
-class AlarmScreen extends StatefulWidget {
+class AlarmScreen extends ConsumerStatefulWidget {
   final AlarmLaunchInfo info;
 
   const AlarmScreen({super.key, required this.info});
 
   @override
-  State<AlarmScreen> createState() => _AlarmScreenState();
+  ConsumerState<AlarmScreen> createState() => _AlarmScreenState();
 }
 
-class _AlarmScreenState extends State<AlarmScreen> {
+class _AlarmScreenState extends ConsumerState<AlarmScreen> {
   // Várias AlarmScreens podem empilhar (dois remédios no mesmo horário):
   // o app só sai de cima da tela de bloqueio quando a última fecha.
   static int _abertas = 0;
 
-  final NotificationService _notificacoes = NotificationService();
+  late final NotificationService _notificacoes = ref.read(notificacoesProvider);
+  late final Repositorio _repositorio = ref.read(repositorioProvider);
   Medicamento? _med;
   DateTime? _horarioDose;
   bool _carregando = true;
   bool _processando = false;
+  bool _contada = true;
   Timer? _vigia;
+  Timer? _limite;
   bool _notificacaoEstavaAtiva = false;
 
   @override
@@ -46,42 +52,74 @@ class _AlarmScreenState extends State<AlarmScreen> {
     super.initState();
     _abertas++;
     _notificacoes.exibirSobreTelaDeBloqueio(true);
+    _limite = Timer(NotificationService.duracaoDoAlarme, _expirar);
     _carregar();
   }
 
   @override
   void dispose() {
     _vigia?.cancel();
-    _abertas--;
-    if (_abertas == 0) _notificacoes.exibirSobreTelaDeBloqueio(false);
+    _limite?.cancel();
+    _liberar();
     super.dispose();
+  }
+
+  void _liberar() {
+    if (!_contada) return;
+    _contada = false;
+    _abertas--;
+    if (_abertas > 0) return;
+    _notificacoes
+      ..pararToque()
+      ..exibirSobreTelaDeBloqueio(false);
   }
 
   Future<void> _carregar() async {
     _horarioDose =
         widget.info.horarioDose ??
         await _notificacoes.horarioDaDose(widget.info.notificationId);
-    {
-      final Medicamento? med = await Repositorio.instance.porId(
-        widget.info.medicamentoId,
-      );
-      if (med == null || med.arquivado) {
-        // Remédio removido depois que o alarme foi agendado: dispensa
-        // tudo e fecha, sem tocar para um remédio que não está mais em uso.
-        await _notificacoes.dispensar(widget.info.notificationId);
-        if (mounted) Navigator.of(context).pop();
-        return;
-      }
-      _med = med;
+    final Medicamento? med = await _repositorio.porId(
+      widget.info.medicamentoId,
+    );
+    if (med == null || med.arquivado || await _jaRespondida()) {
+      await _notificacoes.dispensar(widget.info.notificationId);
+      _fechar();
+      return;
     }
     if (!mounted) return;
-    setState(() => _carregando = false);
+    setState(() {
+      _med = med;
+      _carregando = false;
+    });
     _vigiarNotificacao();
+    if (!_contada) return;
+    await _notificacoes.iniciarToque(
+      NotificationService.tempoRestante(_inicioDoToque, DateTime.now()),
+    );
+    if (_abertas == 0) await _notificacoes.pararToque();
   }
 
-  /// Se a dose for respondida pelos botões da notificação enquanto esta tela
-  /// está aberta, a notificação some — e a tela fecha junto, em vez de
-  /// esperar uma segunda resposta (que duplicaria o registro).
+  DateTime? get _inicioDoToque =>
+      NotificationService.ehAdiamento(widget.info) ? null : _horarioDose;
+
+  void _fechar() {
+    if (!mounted) return;
+    final ModalRoute<Object?>? rota = ModalRoute.of(context);
+    if (rota == null || !rota.isActive) return;
+    final NavigatorState navegador = Navigator.of(context);
+    rota.isCurrent ? navegador.pop() : navegador.removeRoute(rota);
+  }
+
+  Future<void> _expirar() async {
+    if (_processando || !mounted) return;
+    setState(() => _processando = true);
+    _vigia?.cancel();
+    await _notificacoes.dispensar(widget.info.notificationId);
+    _liberar();
+    if (_abertas == 0) await _notificacoes.recolherAplicativo();
+    _fechar();
+  }
+
   void _vigiarNotificacao() {
     _vigia = Timer.periodic(const Duration(seconds: 2), (_) async {
       final bool ativa = await _notificacoes.notificacaoAtiva(
@@ -89,39 +127,56 @@ class _AlarmScreenState extends State<AlarmScreen> {
       );
       if (ativa) {
         _notificacaoEstavaAtiva = true;
-      } else if (_notificacaoEstavaAtiva && !_processando && mounted) {
+        return;
+      }
+      if (!_notificacaoEstavaAtiva || _processando || !mounted) return;
+      if (await _respondidaPelaNotificacao() && !_processando) {
         _vigia?.cancel();
-        Navigator.of(context).pop();
+        _fechar();
       }
     });
   }
 
-  Future<void> _responder({required bool tomado}) async {
-    if (_processando) return; // trava contra duplo toque
-    setState(() => _processando = true);
-    _vigia?.cancel();
-    final Medicamento? med = _med;
-    if (med != null) {
-      await Repositorio.instance.registrarResposta(
-        med,
-        tomado: tomado,
-        horarioDose: _horarioDose,
-      );
-    }
-    await _notificacoes.dispensar(widget.info.notificationId);
-    if (mounted) Navigator.of(context).pop();
+  Future<bool> _respondidaPelaNotificacao() async {
+    return await _jaRespondida() ||
+        await _notificacoes.adiamentoPendente(widget.info.medicamentoId);
   }
 
-  /// Dispensa ANTES de agendar o adiamento: quando o alarme tocando já é um
-  /// adiamento, os dois têm o mesmo ID.
-  Future<void> _adiar() async {
-    if (_processando) return;
+  Future<bool> _jaRespondida() async {
+    final DateTime? horario = _horarioDose;
+    return horario != null &&
+        await _repositorio.doseRespondida(widget.info.medicamentoId, horario);
+  }
+
+  Future<void> _responder({required bool tomado}) => _encerrar((med) async {
+    await _repositorio.registrarResposta(
+      med,
+      tomado: tomado,
+      horarioDose: _horarioDose,
+    );
+    await _notificacoes.dispensar(widget.info.notificationId);
+  });
+
+  Future<void> _adiar() => _encerrar((med) async {
+    await _notificacoes.dispensar(widget.info.notificationId);
+    await _notificacoes.adiar(med, horarioDose: _horarioDose);
+  });
+
+  Future<void> _encerrar(Future<void> Function(Medicamento med) acao) async {
+    final Medicamento? med = _med;
+    if (_processando || med == null) return;
     setState(() => _processando = true);
     _vigia?.cancel();
-    await _notificacoes.dispensar(widget.info.notificationId);
-    final Medicamento? med = _med;
-    if (med != null) await _notificacoes.adiar(med, horarioDose: _horarioDose);
-    if (mounted) Navigator.of(context).pop();
+    _limite?.cancel();
+    try {
+      await acao(med);
+      _fechar();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _processando = false);
+      _limite = Timer(NotificationService.duracaoDoAlarme, _expirar);
+      avisar(context, 'Não foi possível salvar. Tente de novo.', erro: true);
+    }
   }
 
   @override
@@ -286,14 +341,9 @@ class _Sino extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.cores;
-    return Container(
-      width: 120,
-      height: 120,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: c.destaque.withValues(alpha: 0.18),
-      ),
-      alignment: Alignment.center,
+    return GotaViva(
+      cor: c.destaque,
+      tamanho: 132,
       child: Container(
         width: 84,
         height: 84,
@@ -323,39 +373,44 @@ class _BotaoPrincipal extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 76,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: _verdeTomei,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: const Color(0xFF166534),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+    return ToqueElastico(
+      child: SizedBox(
+        width: double.infinity,
+        height: 76,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: _verdeTomei,
+            foregroundColor: Colors.white,
+            disabledBackgroundColor: const Color(0xFF166534),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-          textStyle: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-        ),
-        onPressed: onPressed,
-        child: carregando
-            ? const SizedBox(
-                width: 30,
-                height: 30,
-                child: CircularProgressIndicator(
-                  color: Colors.white,
-                  strokeWidth: 3,
-                ),
-              )
-            : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icone != null) ...[
-                    Icon(icone, size: 32),
-                    const SizedBox(width: 10),
+          onPressed: onPressed,
+          child: carregando
+              ? const SizedBox(
+                  width: 30,
+                  height: 30,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 3,
+                  ),
+                )
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icone != null) ...[
+                      Icon(icone, size: 32),
+                      const SizedBox(width: 10),
+                    ],
+                    Text(rotulo),
                   ],
-                  Text(rotulo),
-                ],
-              ),
+                ),
+        ),
       ),
     );
   }
@@ -375,22 +430,27 @@ class _BotaoSecundario extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.cores;
-    return SizedBox(
-      height: 64,
-      child: OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: c.destaque,
-          backgroundColor: c.superficie,
-          side: BorderSide(color: c.destaque, width: 1.4),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
+    return ToqueElastico(
+      child: SizedBox(
+        height: 64,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: c.destaque,
+            backgroundColor: c.superficie,
+            side: BorderSide(color: c.destaque, width: 1.4),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            textStyle: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
           ),
-          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          onPressed: onPressed,
+          icon: Icon(icone),
+          label: Text(rotulo, textAlign: TextAlign.center),
         ),
-        onPressed: onPressed,
-        icon: Icon(icone),
-        label: Text(rotulo, textAlign: TextAlign.center),
       ),
     );
   }

@@ -1,4 +1,4 @@
-// Sistema visual do SeniCare: três temas (Padrão azul, Claro e Escuro)
+// Sistema visual do SeniCare: quatro temas (Padrão azul, Claro, Cinza e Escuro)
 // definidos num só lugar, com cores semânticas ([CoresSeniCare]) que as
 // telas leem via `context.cores` — nenhuma tela decide cor por conta própria
 // comparando strings de tema.
@@ -24,13 +24,29 @@ const Color azulMarca = Color(0xFF1565C0);
 const Color azulMarcaEscuro = Color(0xFF0D47A1);
 
 @immutable
+class ManchaDeLuz {
+  final double x;
+  final double y;
+  final double raio;
+  final Color cor;
+
+  const ManchaDeLuz(this.x, this.y, this.raio, this.cor);
+}
+
+@immutable
 class CoresSeniCare extends ThemeExtension<CoresSeniCare> {
   /// De qual tema são estas cores.
   final TemaApp tema;
 
-  /// Fundo das telas (gradiente no tema Padrão).
-  final Gradient? fundoGradiente;
+  final Brightness brilho;
+  final LinearGradient fundoGradiente;
+  final List<ManchaDeLuz> manchas;
   final Color fundo;
+  final Color janela;
+  final List<Color> vidro;
+  final Color vidroFlutuante;
+  final Color brilhoDaBorda;
+  final Color? sombra;
 
   /// Cards e painéis.
   final Color superficie;
@@ -71,8 +87,15 @@ class CoresSeniCare extends ThemeExtension<CoresSeniCare> {
 
   const CoresSeniCare({
     required this.tema,
-    this.fundoGradiente,
+    required this.brilho,
+    required this.fundoGradiente,
+    required this.manchas,
     required this.fundo,
+    required this.janela,
+    required this.vidro,
+    required this.vidroFlutuante,
+    required this.brilhoDaBorda,
+    this.sombra,
     required this.superficie,
     required this.borda,
     required this.bordaControle,
@@ -90,18 +113,27 @@ class CoresSeniCare extends ThemeExtension<CoresSeniCare> {
     required this.barraDeStatus,
   });
 
-  BoxDecoration get decoracaoDeFundo => fundoGradiente != null
-      ? BoxDecoration(gradient: fundoGradiente)
-      : BoxDecoration(color: fundo);
+  bool get temaEscuro => brilho == Brightness.dark;
 
   static const CoresSeniCare padrao = CoresSeniCare(
     tema: TemaApp.padrao,
+    brilho: Brightness.dark,
     fundoGradiente: LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
       colors: [azulMarcaEscuro, azulMarca],
     ),
+    manchas: [
+      ManchaDeLuz(0.95, 0.04, 0.85, Color(0x331E88E5)),
+      ManchaDeLuz(0.0, 0.45, 0.8, Color(0x66093A86)),
+      ManchaDeLuz(1.0, 0.8, 0.8, Color(0x4D3730A3)),
+      ManchaDeLuz(0.2, 1.0, 0.7, Color(0x33093A86)),
+    ],
     fundo: azulMarcaEscuro,
+    janela: Color(0xFF0B3D91),
+    vidro: [Color(0x1FFFFFFF), Color(0x0AFFFFFF)],
+    vidroFlutuante: Color(0x8F0B3D91),
+    brilhoDaBorda: Color(0xB3FFFFFF),
     superficie: Color(0x24FFFFFF), // branco 14%
     borda: Color(0x66FFFFFF), // branco 40%
     bordaControle: Color(0x66FFFFFF),
@@ -111,17 +143,34 @@ class CoresSeniCare extends ThemeExtension<CoresSeniCare> {
     sobreDestaque: azulMarcaEscuro,
     sucesso: Color(0xFF7CF2A9),
     atencao: Color(0xFFFFD166),
-    perigo: Color(0xFFFFB4AB),
+    perigo: Color(0xFFFFCDC7),
     suave: Color(0x1FFFFFFF),
     trilha: Color(0x1FFFFFFF),
     campo: Color(0xCCFFFFFF),
-    barraNavegacao: Color(0xFF0B3D91),
+    barraNavegacao: azulMarca,
     barraDeStatus: SystemUiOverlayStyle.light,
   );
 
   static const CoresSeniCare claro = CoresSeniCare(
     tema: TemaApp.claro,
-    fundo: Color(0xFFEDF1F6), // cinza-azulado frio (sem tom amarelado)
+    brilho: Brightness.light,
+    fundoGradiente: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFFF1F5FC), Color(0xFFE6ECF6)],
+    ),
+    manchas: [
+      ManchaDeLuz(0.95, 0.06, 0.85, Color(0x4D1565C0)),
+      ManchaDeLuz(0.0, 0.42, 0.75, Color(0x3806B6D4)),
+      ManchaDeLuz(1.0, 0.78, 0.8, Color(0x2E7C3AED)),
+      ManchaDeLuz(0.2, 1.0, 0.7, Color(0x2E1565C0)),
+    ],
+    fundo: Color(0xFFEDF1F6),
+    janela: Colors.white,
+    vidro: [Color(0xD4FFFFFF), Color(0xA6FFFFFF)],
+    vidroFlutuante: Color(0xB3FFFFFF),
+    brilhoDaBorda: Colors.white,
+    sombra: Color(0x2E1E3A8A),
     superficie: Colors.white,
     // Antes #C9D2DE (1,5:1 sobre o branco): as bordas sumiam no tema
     // Claro. Agora 3:1 nos cards e 4,3:1 nos controles.
@@ -139,13 +188,28 @@ class CoresSeniCare extends ThemeExtension<CoresSeniCare> {
     // um semicírculo e a barra de progresso não aparecia.
     trilha: Color(0xFFB9C5D5),
     campo: Color(0xFF6B778A), // 4,5:1 — contorno claramente visível
-    barraNavegacao: Colors.white,
+    barraNavegacao: Color(0xFFE6ECF6),
     barraDeStatus: SystemUiOverlayStyle.dark,
   );
 
   static const CoresSeniCare escuro = CoresSeniCare(
     tema: TemaApp.escuro,
+    brilho: Brightness.dark,
+    fundoGradiente: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF0E1729), Color(0xFF0B1220)],
+    ),
+    manchas: [
+      ManchaDeLuz(0.95, 0.04, 0.85, Color(0x331D4ED8)),
+      ManchaDeLuz(0.0, 0.45, 0.8, Color(0x260E7490)),
+      ManchaDeLuz(1.0, 0.8, 0.8, Color(0x264C1D95)),
+    ],
     fundo: Color(0xFF0B1220),
+    janela: Color(0xFF162032),
+    vidro: [Color(0xCC1E2B43), Color(0xB3141E30)],
+    vidroFlutuante: Color(0x8F162032),
+    brilhoDaBorda: Color(0x59FFFFFF),
     superficie: Color(0xFF162032),
     borda: Color(0xFF2E3B52),
     bordaControle: Color(0xFF2E3B52),
@@ -159,7 +223,42 @@ class CoresSeniCare extends ThemeExtension<CoresSeniCare> {
     suave: Color(0xFF1E2A40),
     trilha: Color(0xFF1E2A40),
     campo: Color(0xFF8391A7),
-    barraNavegacao: Color(0xFF111A2B),
+    barraNavegacao: Color(0xFF0B1220),
+    barraDeStatus: SystemUiOverlayStyle.light,
+  );
+
+  static const CoresSeniCare cinza = CoresSeniCare(
+    tema: TemaApp.cinza,
+    brilho: Brightness.dark,
+    fundoGradiente: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [Color(0xFF45484E), Color(0xFF2F3136)],
+    ),
+    manchas: [
+      ManchaDeLuz(0.95, 0.04, 0.85, Color(0x40707680)),
+      ManchaDeLuz(0.0, 0.45, 0.8, Color(0x4D23252A)),
+      ManchaDeLuz(1.0, 0.8, 0.8, Color(0x336B7280)),
+    ],
+    fundo: Color(0xFF45484E),
+    janela: Color(0xFF3A3D42),
+    vidro: [Color(0x26FFFFFF), Color(0x12FFFFFF)],
+    vidroFlutuante: Color(0x8F3A3D42),
+    brilhoDaBorda: Color(0x99FFFFFF),
+    superficie: Color(0x1AFFFFFF),
+    borda: Color(0x40FFFFFF),
+    bordaControle: Color(0x59FFFFFF),
+    texto: Colors.white,
+    textoSecundario: Color(0xFFDDE0E4),
+    destaque: Color(0xFFF2F3F5),
+    sobreDestaque: Color(0xFF2A2C30),
+    sucesso: Color(0xFF7CF2A9),
+    atencao: Color(0xFFFFD166),
+    perigo: Color(0xFFFFB4AB),
+    suave: Color(0x1FFFFFFF),
+    trilha: Color(0x33FFFFFF),
+    campo: Color(0xB3FFFFFF),
+    barraNavegacao: Color(0xFF2F3136),
     barraDeStatus: SystemUiOverlayStyle.light,
   );
 
@@ -179,6 +278,7 @@ extension TemaNoContexto on BuildContext {
 CoresSeniCare coresDoTema(TemaApp tema) => switch (tema) {
   TemaApp.padrao => CoresSeniCare.padrao,
   TemaApp.claro => CoresSeniCare.claro,
+  TemaApp.cinza => CoresSeniCare.cinza,
   TemaApp.escuro => CoresSeniCare.escuro,
 };
 
@@ -238,42 +338,18 @@ TextTheme _tipografia(Color texto, Color secundario) => TextTheme(
 
 ThemeData construirTema(TemaApp tema) {
   final CoresSeniCare c = coresDoTema(tema);
-  // O tema Padrão é azul com texto branco: para o Material, é um tema escuro.
-  final Brightness brilho = tema == TemaApp.claro
-      ? Brightness.light
-      : Brightness.dark;
-  // Esquema do Material coerente com o brilho do tema. No Padrão (azul com
-  // texto branco) é um esquema ESCURO; diálogos, folhas e seletores abrem
-  // com o tema Claro via `comTemaDeJanela` (mais legíveis que azul sobre
-  // azul).
-  final ColorScheme esquema = switch (tema) {
-    TemaApp.claro => ColorScheme.fromSeed(
-      seedColor: azulMarca,
-      primary: azulMarca,
-      onPrimary: Colors.white,
-      surface: Colors.white,
-      onSurface: c.texto,
-      error: c.perigo,
-    ),
-    TemaApp.escuro => ColorScheme.fromSeed(
-      seedColor: azulMarca,
-      brightness: Brightness.dark,
-      primary: c.destaque,
-      onPrimary: c.sobreDestaque,
-      surface: c.superficie,
-      onSurface: c.texto,
-      error: c.perigo,
-    ),
-    TemaApp.padrao => ColorScheme.fromSeed(
-      seedColor: azulMarca,
-      brightness: Brightness.dark,
-      primary: Colors.white,
-      onPrimary: azulMarcaEscuro,
-      surface: const Color(0xFF0B3D91),
-      onSurface: Colors.white,
-      error: c.perigo,
-    ),
-  };
+  final ColorScheme esquema = ColorScheme.fromSeed(
+    seedColor: azulMarca,
+    brightness: c.brilho,
+    dynamicSchemeVariant: tema == TemaApp.cinza
+        ? DynamicSchemeVariant.monochrome
+        : DynamicSchemeVariant.tonalSpot,
+    primary: c.destaque,
+    onPrimary: c.sobreDestaque,
+    surface: c.janela,
+    onSurface: c.texto,
+    error: c.perigo,
+  );
   final TextTheme textos = _tipografia(c.texto, c.textoSecundario);
   final OutlineInputBorder bordaCampo = OutlineInputBorder(
     borderRadius: BorderRadius.circular(14),
@@ -282,7 +358,7 @@ ThemeData construirTema(TemaApp tema) {
 
   return ThemeData(
     useMaterial3: true,
-    brightness: brilho,
+    brightness: c.brilho,
     colorScheme: esquema,
     scaffoldBackgroundColor: Colors.transparent,
     textTheme: textos,
@@ -351,7 +427,7 @@ ThemeData construirTema(TemaApp tema) {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: tema == TemaApp.padrao ? Colors.white : c.destaque,
+        foregroundColor: c.destaque,
         minimumSize: const Size(48, 48),
         textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
       ),
@@ -429,9 +505,9 @@ ThemeData construirTema(TemaApp tema) {
       inactiveTrackColor: c.suave,
       thumbColor: c.destaque,
       overlayColor: c.destaque.withValues(alpha: 0.12),
-      valueIndicatorColor: tema == TemaApp.padrao ? Colors.white : c.destaque,
+      valueIndicatorColor: c.destaque,
       valueIndicatorTextStyle: TextStyle(
-        color: tema == TemaApp.padrao ? azulMarcaEscuro : c.sobreDestaque,
+        color: c.sobreDestaque,
         fontWeight: FontWeight.w700,
       ),
     ),
@@ -443,41 +519,19 @@ ThemeData construirTema(TemaApp tema) {
       minVerticalPadding: 12,
     ),
     iconTheme: IconThemeData(color: c.texto),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: c.barraNavegacao,
-      surfaceTintColor: Colors.transparent,
-      indicatorColor: tema == TemaApp.padrao
-          ? Colors.white.withValues(alpha: 0.22)
-          : c.destaque.withValues(alpha: 0.16),
-      height: 76,
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => TextStyle(
-          fontSize: 14,
-          fontWeight: s.contains(WidgetState.selected)
-              ? FontWeight.w700
-              : FontWeight.w500,
-          color: s.contains(WidgetState.selected) ? c.texto : c.textoSecundario,
-        ),
-      ),
-      iconTheme: WidgetStateProperty.resolveWith(
-        (s) => IconThemeData(
-          size: 28,
-          color: s.contains(WidgetState.selected)
-              ? (tema == TemaApp.padrao ? Colors.white : c.destaque)
-              : c.textoSecundario,
-        ),
-      ),
-    ),
     snackBarTheme: const SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       contentTextStyle: TextStyle(fontSize: 16),
     ),
-    bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: tema == TemaApp.escuro ? c.superficie : Colors.white,
+    bottomSheetTheme: const BottomSheetThemeData(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       surfaceTintColor: Colors.transparent,
-      showDragHandle: true,
     ),
-    dialogTheme: const DialogThemeData(surfaceTintColor: Colors.transparent),
+    dialogTheme: DialogThemeData(
+      backgroundColor: c.janela,
+      surfaceTintColor: Colors.transparent,
+    ),
   );
 }
 

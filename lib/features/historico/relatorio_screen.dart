@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/componentes.dart';
 import '../../core/estado.dart';
 import '../../core/formatos.dart';
+import '../../core/morph.dart';
 import '../../core/tema.dart';
 import '../../domain/agenda.dart';
 import '../../domain/medicamento.dart';
@@ -57,41 +58,42 @@ class RelatorioScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final AsyncValue<List<_Dia>> dias = ref.watch(_relatorioProvider);
-    final c = context.cores;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Relatório de adesão'),
-        backgroundColor: c.fundoGradiente != null ? azulMarcaEscuro : c.fundo,
-        actions: [
-          if (dias.hasValue)
-            IconButton(
-              tooltip: 'Compartilhar',
-              icon: const Icon(Icons.share_rounded),
-              onPressed: () => _compartilhar(dias.value!),
-            ),
-        ],
-      ),
-      body: FundoDoTema(
-        child: dias.when(
+    return FundoDoTema(
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Relatório de adesão'),
+          actions: [
+            if (dias.hasValue)
+              IconButton(
+                tooltip: 'Compartilhar',
+                icon: const Icon(Icons.share_rounded),
+                onPressed: () => _compartilhar(dias.value!),
+              ),
+          ],
+        ),
+        body: dias.when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('Erro: $e')),
-          data: (lista) => ListView(
-            padding: const EdgeInsets.only(top: 8, bottom: 32),
-            children: [
-              ConteudoResponsivo(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Anel(dias: lista),
-                    const CabecalhoSecao('Dia a dia'),
-                    for (final d in lista.reversed) ...[
-                      _LinhaDia(dia: d),
-                      const SizedBox(height: 10),
+          data: (lista) => SafeArea(
+            top: false,
+            child: ListView(
+              padding: const EdgeInsets.only(top: 8, bottom: 24),
+              children: [
+                ConteudoResponsivo(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _Anel(dias: lista),
+                      const CabecalhoSecao('Dia a dia'),
+                      for (final d in lista.reversed) ...[
+                        _LinhaDia(dia: d),
+                        const SizedBox(height: 10),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -162,17 +164,26 @@ class _Anel extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   SizedBox.expand(
-                    child: CircularProgressIndicator(
-                      value: total == 0 ? 0 : adesao,
-                      strokeWidth: 14,
-                      backgroundColor: c.trilha,
-                      color: cor,
-                      strokeCap: StrokeCap.round,
+                    child: ValorFluido(
+                      valor: adesao,
+                      builder: (context, valor) => CircularProgressIndicator(
+                        value: valor,
+                        strokeWidth: 14,
+                        backgroundColor: c.trilha,
+                        color: cor,
+                        strokeCap: StrokeCap.round,
+                      ),
                     ),
                   ),
-                  Text(
-                    total == 0 ? '—' : '${(adesao * 100).round()}%',
-                    style: context.textos.displaySmall,
+                  Padding(
+                    padding: const EdgeInsets.all(26),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        total == 0 ? '—' : '${(adesao * 100).round()}%',
+                        style: context.textos.displaySmall,
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -211,28 +222,37 @@ class _LinhaDia extends StatelessWidget {
     final bool hoje = isSameDayLocal(dia.dia, DateTime.now());
     return Cartao(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 18,
+          runSpacing: 8,
+          children: [
+            Text(
               hoje ? 'Hoje' : capitalizar(diaCurto(dia.dia)),
               style: context.textos.titleSmall,
             ),
-          ),
-          _Metrica(
-            icone: Icons.check_circle_rounded,
-            cor: c.sucesso,
-            valor: dia.agenda.tomadas,
-            rotulo: 'tomadas',
-          ),
-          const SizedBox(width: 18),
-          _Metrica(
-            icone: Icons.cancel_rounded,
-            cor: c.perigo,
-            valor: dia.agenda.perdidas,
-            rotulo: 'perdidas',
-          ),
-        ],
+            Wrap(
+              spacing: 18,
+              children: [
+                _Metrica(
+                  icone: Icons.check_circle_rounded,
+                  cor: c.sucesso,
+                  valor: dia.agenda.tomadas,
+                  rotulo: 'tomadas',
+                ),
+                _Metrica(
+                  icone: Icons.cancel_rounded,
+                  cor: c.perigo,
+                  valor: dia.agenda.perdidas,
+                  rotulo: 'perdidas',
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -257,6 +277,7 @@ class _Metrica extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           mainAxisSize: MainAxisSize.min,

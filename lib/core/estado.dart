@@ -29,6 +29,10 @@ final repositorioProvider = Provider<Repositorio>(
   (ref) => Repositorio.instance,
 );
 
+final notificacoesProvider = Provider<NotificationService>(
+  (ref) => NotificationService(),
+);
+
 // ---------------------------------------------------------------------------
 // Preferências
 // ---------------------------------------------------------------------------
@@ -42,7 +46,9 @@ class ControladorPreferencias extends Notifier<Preferencias> {
     state = nova;
     await nova.salvar(ref.read(sharedPreferencesProvider));
     // Alarmes já agendados usam a configuração antiga: reconcilia.
-    if (reagendar) unawaited(NotificationService().sincronizarAlarmes());
+    if (reagendar) {
+      unawaited(ref.read(notificacoesProvider).sincronizarAlarmes());
+    }
   }
 
   Future<void> definirTema(TemaApp t) => _salvar(state.copyWith(tema: t));
@@ -102,6 +108,28 @@ final resumoPorDiaProvider =
     StreamProvider<Map<String, ({int tomadas, int naoTomadas})>>(
       (ref) => ref.watch(repositorioProvider).observarResumoPorDia(),
     );
+
+final _registrosDoMesProvider =
+    StreamProvider.family<List<RegistroDose>, DateTime>((ref, mes) {
+      final (DateTime inicio, DateTime fim) = _periodoDoCalendario(mes);
+      return ref.watch(repositorioProvider).observarRegistrosEntre(inicio, fim);
+    });
+
+(DateTime, DateTime) _periodoDoCalendario(DateTime mes) =>
+    (DateTime(mes.year, mes.month, -6), DateTime(mes.year, mes.month + 1, 14));
+
+final resumoDoMesProvider = Provider.family<Map<String, ResumoDoDia>, DateTime>(
+  (ref, mes) {
+    final (DateTime inicio, DateTime fim) = _periodoDoCalendario(mes);
+    return resumirPeriodo(
+      inicio: inicio,
+      fim: fim,
+      medicamentos: ref.watch(todosMedicamentosProvider).value ?? const [],
+      registros: ref.watch(_registrosDoMesProvider(mes)).value ?? const [],
+      agora: ref.watch(relogioProvider).value ?? DateTime.now(),
+    );
+  },
+);
 
 final totalTomadasPorMedicamentoProvider = StreamProvider<Map<int, int>>(
   (ref) => ref.watch(repositorioProvider).observarTotalTomadasPorMedicamento(),
@@ -172,7 +200,7 @@ final agendaDeHojeProvider = Provider<AsyncValue<AgendaDoDia>>((ref) {
 /// Permissões que decidem se o alarme toca. Invalidado ao voltar ao app
 /// (o usuário pode ter mudado algo nas configurações do Android).
 final saudeDoAlarmeProvider = FutureProvider<AlarmHealth>(
-  (ref) => NotificationService().verificarSaudeDoAlarme(),
+  (ref) => ref.watch(notificacoesProvider).verificarSaudeDoAlarme(),
 );
 
 /// Catálogo offline de medicamentos (autocompletar do cadastro), com a base

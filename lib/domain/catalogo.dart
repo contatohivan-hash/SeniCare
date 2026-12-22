@@ -85,15 +85,32 @@ class SugestaoCatalogo {
   String get nomeEscolhido => viaSinonimo ?? item.nome;
 }
 
+final RegExp _espacos = RegExp(r'\s+');
+
 String normalizarBusca(String texto) =>
-    removerAcentos(texto.toLowerCase()).replaceAll(RegExp(r'\s+'), ' ').trim();
+    removerAcentos(texto.toLowerCase()).replaceAll(_espacos, ' ').trim();
 
 class CatalogoMedicamentos {
   final List<ItemCatalogo> itens;
 
-  const CatalogoMedicamentos(this.itens);
+  final Map<String, ItemCatalogo> _porNome;
 
-  static const CatalogoMedicamentos vazio = CatalogoMedicamentos([]);
+  const CatalogoMedicamentos._(this.itens, this._porNome);
+
+  factory CatalogoMedicamentos(List<ItemCatalogo> itens) {
+    final Map<String, ItemCatalogo> porNome = {};
+    for (final item in itens) {
+      porNome.putIfAbsent(item._nomeNormalizado, () => item);
+    }
+    for (final item in itens) {
+      for (final sinonimo in item._sinonimosNormalizados) {
+        porNome.putIfAbsent(sinonimo, () => item);
+      }
+    }
+    return CatalogoMedicamentos._(itens, porNome);
+  }
+
+  static const CatalogoMedicamentos vazio = CatalogoMedicamentos._([], {});
 
   factory CatalogoMedicamentos.fromJson(Map<String, dynamic> json) =>
       CatalogoMedicamentos([
@@ -103,17 +120,7 @@ class CatalogoMedicamentos {
 
   /// Item cujo nome — ou nome comercial ('Yasmin') — é exatamente [nome]
   /// (sem acento/caixa), se houver.
-  ItemCatalogo? porNome(String nome) {
-    final String alvo = normalizarBusca(nome);
-    if (alvo.isEmpty) return null;
-    for (final item in itens) {
-      if (item._nomeNormalizado == alvo) return item;
-    }
-    for (final item in itens) {
-      if (item._sinonimosNormalizados.contains(alvo)) return item;
-    }
-    return null;
-  }
+  ItemCatalogo? porNome(String nome) => _porNome[normalizarBusca(nome)];
 
   /// Busca por início do nome, início de sinônimo, início de qualquer
   /// palavra e, por fim, trecho — nessa ordem de relevância. Pede ao menos

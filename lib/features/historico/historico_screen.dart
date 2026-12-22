@@ -3,6 +3,8 @@
 // aparecendo aqui com todas as doses que foram registradas — remover não
 // apaga o passado.
 
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -14,7 +16,6 @@ import '../../core/formatos.dart';
 import '../../core/tema.dart';
 import '../../domain/agenda.dart';
 import '../../domain/medicamento.dart';
-import '../../services/notification_service.dart';
 import '../inicio/inicio_screen.dart'
     show aparenciaDoStatus, mostrarAcoesDaDose;
 import 'relatorio_screen.dart';
@@ -33,7 +34,9 @@ class _HistoricoState extends ConsumerState<HistoricoScreen> {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(
+        bottom: 24 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         ConteudoResponsivo(
           child: Column(
@@ -93,9 +96,11 @@ class _HistoricoState extends ConsumerState<HistoricoScreen> {
 
   Widget _calendario() {
     final c = context.cores;
-    final Map<String, ({int tomadas, int naoTomadas})> resumo =
-        ref.watch(resumoPorDiaProvider).value ?? const {};
+    final Map<String, ResumoDoDia> resumo = ref.watch(
+      resumoDoMesProvider(DateTime(_mesEmFoco.year, _mesEmFoco.month)),
+    );
     final TextStyle base = context.textos.bodyLarge!;
+    final TextScaler escala = MediaQuery.textScalerOf(context);
     return Cartao(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 12),
       child: TableCalendar<void>(
@@ -105,14 +110,14 @@ class _HistoricoState extends ConsumerState<HistoricoScreen> {
         focusedDay: _mesEmFoco,
         startingDayOfWeek: StartingDayOfWeek.sunday,
         availableGestures: AvailableGestures.horizontalSwipe,
-        rowHeight: 52,
-        daysOfWeekHeight: 28,
+        rowHeight: math.max(52, escala.scale(18) * 1.35 + 20),
+        daysOfWeekHeight: math.max(28, escala.scale(15) * 1.5),
         selectedDayPredicate: (d) => isSameDay(d, _diaSelecionado),
         onDaySelected: (sel, foco) => setState(() {
           _diaSelecionado = inicioDoDia(sel);
           _mesEmFoco = foco;
         }),
-        onPageChanged: (foco) => _mesEmFoco = foco,
+        onPageChanged: (foco) => setState(() => _mesEmFoco = foco),
         headerStyle: HeaderStyle(
           formatButtonVisible: false,
           titleCentered: true,
@@ -164,7 +169,7 @@ class _HistoricoState extends ConsumerState<HistoricoScreen> {
           markerBuilder: (context, dia, _) {
             final r = resumo[chaveDoDia(dia)];
             if (r == null) return null;
-            final Color cor = r.naoTomadas == 0
+            final Color cor = r.perdidas == 0
                 ? c.sucesso
                 : (r.tomadas == 0 ? c.perigo : c.atencao);
             return Positioned(
@@ -391,6 +396,7 @@ class _RemediosJaUtilizados extends ConsumerWidget {
         ),
       );
     }
+    final bool textoGrande = MediaQuery.textScalerOf(context).scale(1) > 1.2;
     return Column(
       children: [
         for (final m in utilizados) ...[
@@ -410,20 +416,11 @@ class _RemediosJaUtilizados extends ConsumerWidget {
                         '${(totais[m.id] ?? 0) == 1 ? 'dose tomada' : 'doses tomadas'}',
                         style: context.textos.bodyMedium,
                       ),
+                      if (m.arquivado && textoGrande) _BotaoRestaurar(m),
                     ],
                   ),
                 ),
-                if (m.arquivado)
-                  TextButton(
-                    onPressed: () async {
-                      await ref.read(repositorioProvider).restaurar(m.id);
-                      await NotificationService().sincronizarAlarmes();
-                      if (context.mounted) {
-                        avisar(context, 'De volta à lista: ${m.nome}');
-                      }
-                    },
-                    child: const Text('Restaurar'),
-                  ),
+                if (m.arquivado && !textoGrande) _BotaoRestaurar(m),
               ],
             ),
           ),
@@ -437,5 +434,25 @@ class _RemediosJaUtilizados extends ConsumerWidget {
     final String inicio = m.dataInicio == null ? '—' : dataCurta(m.dataInicio!);
     final DateTime fim = m.arquivadoEm ?? m.dataFim!;
     return '$inicio a ${dataCurta(fim)}${m.arquivado ? ' · removido' : ' · concluído'}';
+  }
+}
+
+class _BotaoRestaurar extends ConsumerWidget {
+  final Medicamento medicamento;
+
+  const _BotaoRestaurar(this.medicamento);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return TextButton(
+      onPressed: () async {
+        final notificacoes = ref.read(notificacoesProvider);
+        final ScaffoldMessengerState avisos = ScaffoldMessenger.of(context);
+        await ref.read(repositorioProvider).restaurar(medicamento.id);
+        await notificacoes.sincronizarAlarmes();
+        avisarEm(avisos, 'De volta à lista: ${medicamento.nome}');
+      },
+      child: const Text('Restaurar'),
+    );
   }
 }

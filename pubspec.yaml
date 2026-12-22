@@ -2,7 +2,7 @@ name: senicare
 description: "SeniCare — lembretes de medicamentos para o público sênior: alarme na hora certa, histórico de doses e relatório de adesão, 100% offline."
 publish_to: 'none'
 
-version: 2.0.0+2
+version: 2.1.0+3
 
 environment:
   sdk: ^3.11.5
@@ -46,6 +46,9 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  shaders:
+    - shaders/vidro_liquido.frag
 
   assets:
     - assets/data/medicamentos_br.json

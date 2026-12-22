@@ -83,16 +83,32 @@ Camadas de entrega do alarme (da mais forte para a mais simples):
 3. **Notificação de alta prioridade** com os botões Tomei / Adiar.
 
 O som usa o canal de **alarme** do Android (não o de notificação), em loop
-até a resposta. O painel "Saúde do alarme" em Ajustes mostra o estado de cada
+por **um minuto** ou até a resposta (`NotificationService.duracaoDoAlarme`):
+
+- a notificação expira sozinha (`timeoutAfter`, Android 8+);
+- a `AlarmScreen` tem o próprio limite: ao expirar, dispensa a notificação,
+  fecha e, se foi o alarme que abriu o app, devolve a tela ao que estava antes;
+- com a tela aberta, `ToqueDoAlarme.kt` completa o minuto caso o Android
+  silencie a notificação antes da hora;
+- a dose não respondida não gera registro: aparece como atrasada no Início.
+
+O painel "Saúde do alarme" em Ajustes mostra o estado de cada
 permissão e leva à tela do sistema que a resolve.
 
 ## 4. Interface e acessibilidade
 
-- **Tema** (`core/tema.dart`): três temas com cores semânticas
+- **Tema** (`core/tema.dart`): quatro temas com cores semânticas
   (`CoresSeniCare`) acessadas por `context.cores`. Contrastes calculados
-  pelo WCAG 2.1: texto principal ≥ 7:1, secundário ≥ 4,5:1, contorno de
-  campos ≥ 3:1. No tema Claro os cards são superfícies brancas sólidas com
-  borda definida.
+  pelo WCAG 2.1 e conferidos em `test/domain/contraste_test.dart` sobre o
+  fundo e o vidro de cada tema.
+- **Vidro líquido** (`core/vidro.dart`, `shaders/vidro_liquido.frag`): a barra
+  de navegação e as janelas refratam o que passa por baixo. Onde o shader não
+  é suportado, usa desfoque comum; com alto contraste, fundo opaco. Os cartões
+  das listas usam só gradiente e brilho, sem desfoque, para rolar leve.
+- **Morph líquido** (`core/morph.dart`): a bolha da barra estica entre as
+  abas, o elemento tocado se transforma na tela de cadastro, janelas surgem
+  como gota e cartões cedem ao toque. Tudo é desligado quando o Android está
+  com "Remover animações".
 - **Texto**: corpo de 17 px (o padrão do Material é 14), multiplicado pela
   escala escolhida no app (90–160%) **e** pela acessibilidade do Android, com
   teto de 2x. Testes de widget montam os componentes em 2x.
@@ -105,7 +121,8 @@ permissão e leva à tela do sistema que a resolve.
 - **Padronização da posologia**: forma, gramatura, quantidade e motivo vêm
   de listas fechadas (`domain/posologia.dart`), com plural correto
   ("½ comprimido", "2 comprimidos") — o alarme sempre exibe o mesmo formato.
-- **Responsividade**: conteúdo limitado a 640 dp e centralizado em tablets.
+- **Responsividade**: conteúdo limitado a 640 dp e centralizado em tablets;
+  barra, botões e janelas ficam sempre acima dos botões do Android.
 
 ## 5. Privacidade (Privacy by Design)
 
@@ -123,7 +140,13 @@ permissão e leva à tela do sistema que a resolve.
 | `test/domain/dose_schedule_test.dart` | horários fixos, intervalos (inclusive "paradoxo da meia-noite"), início/fim/remoção do tratamento, próximas doses, descrição da frequência |
 | `test/domain/agenda_e_posologia_test.dart` | status das doses, atribuição por horário, correção de resposta, plural da posologia, busca no catálogo |
 | `test/data/banco_test.dart` | migração real v7→v8, remoção sem perda de histórico, dose após a meia-noite, resumo do calendário |
-| `test/widget/temas_test.dart` | os três temas sem asserções do Material, texto em 2x |
+| `test/domain/resumo_do_periodo_test.dart` | cores do calendário, inclusive doses esquecidas |
+| `test/domain/contraste_test.dart` | contraste WCAG dos quatro temas |
+| `test/widget/temas_test.dart` | os quatro temas sem asserções do Material, texto em 2x |
+| `test/widget/telas_test.dart` | início, cadastro, lista, histórico, relatório, ajustes e navegação |
+| `test/widget/alarme_test.dart` | regra de um minuto, respostas, adiamento, alarmes simultâneos |
+| `test/widget/morph_test.dart` | transições líquidas e "Remover animações" |
+| `test/widget/responsividade_test.dart` | cinco tamanhos de tela × três tamanhos de texto, com os botões do Android |
 
 A CI (`.github/workflows/ci.yml`) roda formatação, análise estática com
 `--fatal-infos`, testes, verifica o código gerado do banco e compila o APK.

@@ -18,7 +18,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/componentes.dart';
 import '../../core/estado.dart';
 import '../../core/formatos.dart';
-import '../../core/preferencias.dart';
+import '../../core/morph.dart';
 import '../../core/tema.dart';
 import '../../data/database.dart';
 import '../../domain/catalogo.dart';
@@ -26,13 +26,14 @@ import '../../domain/dose_schedule.dart';
 import '../../domain/medicamento.dart';
 import '../../domain/posologia.dart';
 import '../../services/med_photo.dart';
-import '../../services/notification_service.dart';
 
 Future<void> abrirFormularioRemedio(
   BuildContext context, {
   Medicamento? medicamento,
 }) => Navigator.of(context).push(
-  MaterialPageRoute(
+  RotaMorfica<void>(
+    origem: retanguloDe(context),
+    duracao: duracaoDoMorph(context, 460),
     builder: (_) => FormularioRemedioScreen(medicamento: medicamento),
   ),
 );
@@ -60,6 +61,7 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
   bool _salvou = false;
 
   ItemCatalogo? _itemCatalogo;
+  ItemCatalogo? _ultimoItem;
   String? _dosagem;
   double _quantidade = 1;
   FormaFarmaceutica _forma = FormaFarmaceutica.comprimido;
@@ -162,10 +164,19 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
 
   void _aoEscolherDoCatalogo(SugestaoCatalogo s) {
     setState(() {
+      final ItemCatalogo? anterior =
+          _ultimoItem ??
+          ref.read(catalogoProvider).value?.porNome(_original?.nome ?? '');
+      if (anterior != null &&
+          anterior != s.item &&
+          !s.item.dosagens.contains(_dosagem)) {
+        _dosagem = null;
+      }
       _itemCatalogo = s.item;
+      _ultimoItem = s.item;
       _nome.text = s.nomeEscolhido;
       final FormaFarmaceutica? forma = FormaFarmaceutica.daChave(s.item.forma);
-      if (forma != null) _forma = forma;
+      if (forma != null) _definirForma(forma);
       // Sugere o uso mais comum do remédio. Se o motivo marcado não é um
       // dos usos deste remédio (ex.: trocou o nome), troca pela sugestão.
       _verTodosMotivos = false;
@@ -180,6 +191,12 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
       if (s.item.dosagens.length == 1) _dosagem = s.item.dosagens.single;
     });
     _focoNome.unfocus();
+  }
+
+  void _definirForma(FormaFarmaceutica forma) {
+    _forma = forma;
+    final double ajustada = (_quantidade / forma.passo).round() * forma.passo;
+    _quantidade = ajustada.clamp(forma.passo, forma.maximo);
   }
 
   Future<void> _escolherFoto() async {
@@ -288,75 +305,10 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
   }
 
   Future<void> _outraDosagem() async {
-    final TextEditingController valor = TextEditingController();
-    String unidade = 'mg';
-    final String? atual = _dosagem;
-    if (atual != null) {
-      final int espaco = atual.indexOf(' ');
-      if (espaco > 0 &&
-          unidadesDeDosagem.contains(atual.substring(espaco + 1))) {
-        valor.text = atual.substring(0, espaco);
-        unidade = atual.substring(espaco + 1);
-      }
-    }
     final String? nova = await mostrarDialogo<String>(
       context,
-      (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) {
-          final String? montada = montarDosagem(valor.text, unidade);
-          return AlertDialog(
-            title: const Text('Gramatura'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Confira na caixa ou na receita. Ex.: 500 mg.'),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: valor,
-                  autofocus: true,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
-                    LengthLimitingTextInputFormatter(8),
-                  ],
-                  decoration: const InputDecoration(labelText: 'Valor'),
-                  onChanged: (_) => setLocal(() {}),
-                ),
-                const SizedBox(height: 16),
-                Text('Unidade', style: ctx.textos.labelLarge),
-                const SizedBox(height: 8),
-                GrupoDeOpcoes(
-                  opcoes: [
-                    for (final u in unidadesDeDosagem)
-                      Opcao(
-                        rotulo: u,
-                        selecionada: unidade == u,
-                        onTap: () => setLocal(() => unidade = u),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: montada == null
-                    ? null
-                    : () => Navigator.pop(ctx, montada),
-                child: Text(montada ?? 'Usar'),
-              ),
-            ],
-          );
-        },
-      ),
+      (_) => _DialogoDeGramatura(atual: _dosagem),
     );
-    valor.dispose();
     if (nova != null && mounted) setState(() => _dosagem = nova);
   }
 
@@ -447,7 +399,7 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
       unawaited(MedPhotoStorage.apagar(original.fotoPath));
     }
     // Reconcilia lembrete, alarme e estoque com o que acabou de ser salvo.
-    unawaited(NotificationService().sincronizarAlarmes());
+    unawaited(ref.read(notificacoesProvider).sincronizarAlarmes());
     if (!mounted) return;
     Navigator.of(context).pop();
     avisar(
@@ -469,7 +421,7 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
     );
     if (!ok) return;
     await ref.read(repositorioProvider).arquivar(m.id);
-    unawaited(NotificationService().sincronizarAlarmes());
+    unawaited(ref.read(notificacoesProvider).sincronizarAlarmes());
     if (!mounted) return;
     Navigator.of(context).pop();
     avisar(
@@ -486,21 +438,20 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
   Widget build(BuildContext context) {
     final c = context.cores;
     final bool estoqueAtivo = ref.watch(preferenciasProvider).estoqueAtivo;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_original == null ? 'Novo remédio' : 'Editar remédio'),
-        backgroundColor: c.fundoGradiente != null ? azulMarcaEscuro : c.fundo,
-        actions: [
-          if (_original != null)
-            IconButton(
-              tooltip: 'Remover remédio',
-              icon: Icon(Icons.delete_outline_rounded, color: c.perigo),
-              onPressed: _remover,
-            ),
-        ],
-      ),
-      body: FundoDoTema(
-        child: ListView(
+    return FundoDoTema(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_original == null ? 'Novo remédio' : 'Editar remédio'),
+          actions: [
+            if (_original != null)
+              IconButton(
+                tooltip: 'Remover remédio',
+                icon: Icon(Icons.delete_outline_rounded, color: c.perigo),
+                onPressed: _remover,
+              ),
+          ],
+        ),
+        body: ListView(
           padding: const EdgeInsets.only(top: 8, bottom: 24),
           children: [
             ConteudoResponsivo(
@@ -518,12 +469,7 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
             ),
           ],
         ),
-      ),
-      // Fundo sólido atrás do botão (o Scaffold é transparente: sem isto a
-      // faixa aparecia preta).
-      bottomNavigationBar: ColoredBox(
-        color: c.fundoGradiente != null ? azulMarca : c.fundo,
-        child: SafeArea(
+        bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Center(
@@ -738,13 +684,7 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
                 Opcao(
                   rotulo: f.rotulo,
                   selecionada: _forma == f,
-                  onTap: () => setState(() {
-                    _forma = f;
-                    // Ajusta a quantidade ao passo da nova forma (sem ½ gota).
-                    _quantidade = (_quantidade / f.passo).round() * f.passo;
-                    if (_quantidade < f.passo) _quantidade = f.passo;
-                    if (_quantidade > f.maximo) _quantidade = f.maximo;
-                  }),
+                  onTap: () => setState(() => _definirForma(f)),
                 ),
             if (filtrarFormas)
               Opcao(
@@ -983,6 +923,7 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
       context,
       (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
+          scrollable: true,
           title: const Text('Intervalo entre as doses'),
           content: _SeletorNumero(
             valor: valor,
@@ -1012,7 +953,7 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
         value: _usoContinuo,
         title: Text('Uso contínuo', style: context.textos.titleSmall),
         subtitle: Text(
-          'Sem data para terminar',
+          _usoContinuo ? 'Sem data para terminar' : 'Tem data para terminar',
           style: context.textos.bodySmall,
         ),
         onChanged: (v) => setState(() => _usoContinuo = v),
@@ -1068,6 +1009,89 @@ class _FormularioState extends ConsumerState<FormularioRemedioScreen> {
   }
 }
 
+class _DialogoDeGramatura extends StatefulWidget {
+  final String? atual;
+
+  const _DialogoDeGramatura({this.atual});
+
+  @override
+  State<_DialogoDeGramatura> createState() => _DialogoDeGramaturaState();
+}
+
+class _DialogoDeGramaturaState extends State<_DialogoDeGramatura> {
+  final TextEditingController _valor = TextEditingController();
+  String _unidade = unidadesDeDosagem.first;
+
+  @override
+  void initState() {
+    super.initState();
+    final List<String> partes = (widget.atual ?? '').split(' ');
+    if (partes.length == 2 && unidadesDeDosagem.contains(partes.last)) {
+      _valor.text = partes.first;
+      _unidade = partes.last;
+    }
+  }
+
+  @override
+  void dispose() {
+    _valor.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final String? montada = montarDosagem(_valor.text, _unidade);
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Gramatura'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Confira na caixa ou na receita. Ex.: 500 mg.'),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _valor,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+              LengthLimitingTextInputFormatter(8),
+            ],
+            decoration: const InputDecoration(labelText: 'Valor'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 16),
+          Text('Unidade', style: context.textos.labelLarge),
+          const SizedBox(height: 8),
+          GrupoDeOpcoes(
+            opcoes: [
+              for (final u in unidadesDeDosagem)
+                Opcao(
+                  rotulo: u,
+                  selecionada: _unidade == u,
+                  onTap: () => setState(() => _unidade = u),
+                ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: montada == null
+              ? null
+              : () => Navigator.pop(context, montada),
+          child: Text(montada ?? 'Usar'),
+        ),
+      ],
+    );
+  }
+}
+
 class _ListaDeSugestoes extends StatelessWidget {
   final Iterable<SugestaoCatalogo> opcoes;
   final AutocompleteOnSelected<SugestaoCatalogo> aoEscolher;
@@ -1077,13 +1101,13 @@ class _ListaDeSugestoes extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.cores;
-    final bool escuro = c.tema == TemaApp.escuro;
     return Align(
       alignment: Alignment.topLeft,
       child: Material(
         elevation: 6,
-        color: escuro ? c.superficie : Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        color: c.janela,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxHeight: 300, maxWidth: 480),
           child: ListView(
@@ -1093,16 +1117,13 @@ class _ListaDeSugestoes extends StatelessWidget {
               for (final s in opcoes)
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  leading: Icon(
-                    Icons.medication_rounded,
-                    color: escuro ? c.destaque : azulMarca,
-                  ),
+                  leading: Icon(Icons.medication_rounded, color: c.destaque),
                   title: Text(
                     s.nomeEscolhido,
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w600,
-                      color: escuro ? c.texto : const Color(0xFF0F172A),
+                      color: c.texto,
                     ),
                   ),
                   subtitle: s.viaSinonimo == null && s.item.dosagens.isEmpty
@@ -1115,9 +1136,7 @@ class _ListaDeSugestoes extends StatelessWidget {
                           ].join(' — '),
                           style: TextStyle(
                             fontSize: 15,
-                            color: escuro
-                                ? c.textoSecundario
-                                : const Color(0xFF475569),
+                            color: c.textoSecundario,
                           ),
                         ),
                   onTap: () => aoEscolher(s),

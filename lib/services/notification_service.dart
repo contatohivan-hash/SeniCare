@@ -151,6 +151,7 @@ class NotificationService {
   static const String acaoTomei = 'tomei';
   static const String acaoAdiar = 'adiar';
   static const Duration duracaoAdiamento = Duration(minutes: 10);
+  static const Duration duracaoDoAlarme = Duration(minutes: 1);
   static const Duration _antecedenciaLembrete = Duration(minutes: 30);
 
   // Canais: no Android 8+ som e vibração pertencem ao CANAL, então há um
@@ -184,6 +185,9 @@ class NotificationService {
   //   adiar = 600.000.000 + medId | lembrete/alarme = hash em [1e9, 2,1e9)
   static int _idEstoque(int medId) => 1000 + medId;
   static int _idAdiamento(int medId) => 600000000 + medId;
+
+  static bool ehAdiamento(AlarmLaunchInfo info) =>
+      info.notificationId == _idAdiamento(info.medicamentoId);
 
   // ---------------------------------------------------------------------
   // Inicialização
@@ -554,7 +558,8 @@ class NotificationService {
       // A assinatura entra no payload: se nome, dose, modo de aviso ou
       // som/vibração mudarem, o payload muda e o aviso é reagendado.
       final int assinatura = _hashEstavel(
-        '${med.nome}|${med.textoDose}|${modo.valor}|${prefs.somAlarme}|${prefs.vibracaoAlarme}',
+        '${med.nome}|${med.textoDose}|${modo.valor}|${prefs.somAlarme}|'
+        '${prefs.vibracaoAlarme}|${duracaoDoAlarme.inSeconds}',
       );
       final String complemento = med.textoDose == null
           ? ''
@@ -731,6 +736,7 @@ class NotificationService {
         enableVibration: vibra,
         ongoing: telaCheia,
         autoCancel: !telaCheia,
+        timeoutAfter: telaCheia ? duracaoDoAlarme.inMilliseconds : null,
         additionalFlags: telaCheia ? Int32List.fromList(<int>[4]) : null,
         actions: comAcoes
             ? const [
@@ -868,6 +874,53 @@ class NotificationService {
       return ativas.any((n) => n.id == notificationId);
     } catch (_) {
       return true;
+    }
+  }
+
+  Future<bool> adiamentoPendente(int medId) async {
+    try {
+      final int id = _idAdiamento(medId);
+      return (await _plugin.pendingNotificationRequests()).any(
+        (p) => p.id == id,
+      );
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Duration tempoRestante(DateTime? horario, DateTime agora) {
+    if (horario == null || agora.isBefore(horario)) return duracaoDoAlarme;
+    final Duration restante = duracaoDoAlarme - agora.difference(horario);
+    return restante.isNegative ? Duration.zero : restante;
+  }
+
+  Future<void> iniciarToque(Duration duracao) async {
+    final Preferencias prefs = await Preferencias.lerAtualizado();
+    if (!prefs.modoAviso.telaCheia) return;
+    try {
+      await _nativo.invokeMethod('iniciarToque', {
+        'som': prefs.somAlarme,
+        'vibracao': prefs.vibracaoAlarme,
+        'duracaoMs': duracao.inMilliseconds,
+      });
+    } catch (e) {
+      _log('Falha ao reforçar o toque: $e');
+    }
+  }
+
+  Future<void> pararToque() async {
+    try {
+      await _nativo.invokeMethod('pararToque');
+    } catch (e) {
+      _log('Falha ao parar o toque: $e');
+    }
+  }
+
+  Future<void> recolherAplicativo() async {
+    try {
+      await _nativo.invokeMethod('recolherAposAlarme');
+    } catch (e) {
+      _log('Falha ao recolher o aplicativo: $e');
     }
   }
 

@@ -155,3 +155,45 @@ AgendaDoDia montarAgenda({
   });
   return AgendaDoDia(dia: inicioDoDia(dia), doses: doses);
 }
+
+typedef ResumoDoDia = ({int tomadas, int perdidas});
+
+Map<String, ResumoDoDia> resumirPeriodo({
+  required DateTime inicio,
+  required DateTime fim,
+  required List<Medicamento> medicamentos,
+  required List<RegistroDose> registros,
+  required DateTime agora,
+}) {
+  final DateTime ultimo = fim.isAfter(agora) ? agora : fim;
+  final Set<int> ids = {for (final m in medicamentos) m.id};
+  final Map<String, List<RegistroDose>> porDia = {};
+  for (final r in registros) {
+    porDia.putIfAbsent(r.dia, () => []).add(r);
+  }
+  final Map<String, ResumoDoDia> resumo = {};
+  for (
+    DateTime dia = inicioDoDia(inicio);
+    !dia.isAfter(ultimo);
+    dia = DateTime(dia.year, dia.month, dia.day + 1)
+  ) {
+    final String chave = chaveDoDia(dia);
+    final List<RegistroDose> doDia = porDia[chave] ?? const [];
+    final AgendaDoDia agenda = montarAgenda(
+      dia: dia,
+      medicamentos: medicamentos,
+      registros: doDia,
+      agora: agora,
+    );
+    int tomadas = agenda.tomadas;
+    int perdidas = agenda.perdidas;
+    for (final r in doDia) {
+      if (ids.contains(r.medicamentoId)) continue;
+      r.tomado ? tomadas++ : perdidas++;
+    }
+    if (tomadas + perdidas > 0) {
+      resumo[chave] = (tomadas: tomadas, perdidas: perdidas);
+    }
+  }
+  return resumo;
+}
