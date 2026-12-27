@@ -346,12 +346,16 @@ class NotificationService {
     }
   }
 
-  bool? _alarmeNativoPermitido;
+  ({bool notificacoes, bool alarme})? _permissoesDoIphone;
 
-  void _acompanharAlarmeNativo(bool permitido) {
+  void _acompanharPermissoesDoIphone({
+    required bool notificacoes,
+    required bool alarme,
+  }) {
+    final atuais = (notificacoes: notificacoes, alarme: alarme);
     final bool mudou =
-        _alarmeNativoPermitido != null && _alarmeNativoPermitido != permitido;
-    _alarmeNativoPermitido = permitido;
+        _permissoesDoIphone != null && _permissoesDoIphone != atuais;
+    _permissoesDoIphone = atuais;
     if (mudou) unawaited(sincronizarAlarmes());
   }
 
@@ -361,7 +365,12 @@ class NotificationService {
           .invokeMapMethod<String, dynamic>('getAlarmHealth');
       if (r == null) return AlarmHealth.desconhecido;
       bool b(String k) => r[k] as bool? ?? true;
-      if (Platform.isIOS) _acompanharAlarmeNativo(b('fullScreen'));
+      if (Platform.isIOS) {
+        _acompanharPermissoesDoIphone(
+          notificacoes: b('notifications'),
+          alarme: b('fullScreen'),
+        );
+      }
       return AlarmHealth(
         notificacoes: b('notifications'),
         alarmesExatos: b('exactAlarms'),

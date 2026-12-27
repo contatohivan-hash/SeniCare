@@ -7,6 +7,7 @@ import 'package:senicare/core/preferencias.dart';
 import 'package:senicare/data/database.dart';
 import 'package:senicare/data/repositorio.dart';
 import 'package:senicare/domain/medicamento.dart';
+import 'package:senicare/features/app.dart';
 import 'package:senicare/main.dart' as app;
 import 'package:senicare/services/notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +28,10 @@ Future<int> _cadastrar(
     motivo: Value(motivo),
     dataInicio: Value(DateTime.now().subtract(const Duration(days: 5))),
   ),
+);
+
+Finder _semantica(String rotulo) => find.byWidgetPredicate(
+  (w) => w is Semantics && w.properties.label == rotulo,
 );
 
 void main() {
@@ -53,6 +58,12 @@ void main() {
       const HoraDoDia(12, 0),
     ]);
 
+    await FlutterLocalNotificationsPlugin()
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >()
+        ?.requestPermissions(provisional: true);
+
     await app.main();
     await assentar(6);
     expect(find.text('Losartana'), findsWidgets);
@@ -66,7 +77,7 @@ void main() {
 
     for (final TemaApp tema in TemaApp.values) {
       await aba('Ajustes');
-      await t.tap(find.bySemanticsLabel('Tema ${tema.rotulo}'));
+      await t.tap(_semantica('Tema ${tema.rotulo}'));
       await assentar();
       await ligacao.takeScreenshot('${tema.name}_ajustes');
       await aba('Início');
@@ -81,7 +92,7 @@ void main() {
     await t.tap(find.text('Adicionar remédio'));
     await assentar();
     await ligacao.takeScreenshot('cadastro');
-    await t.pageBack();
+    await navegadorRaiz.currentState!.maybePop();
     await assentar();
 
     NotificationService().alarmePendente.value = AlarmLaunchInfo(
@@ -92,7 +103,7 @@ void main() {
     await assentar(3);
     await ligacao.takeScreenshot('alarme');
     await t.tap(find.text('Tomei'));
-    await assentar();
+    await assentar(4);
     expect(find.text('Tomei'), findsNothing);
     expect(t.takeException(), isNull);
   });
