@@ -58,4 +58,11 @@ void main() {
       });
     });
   }
+
+  test('bordas do tema Claro continuam visíveis', () {
+    const CoresSeniCare c = CoresSeniCare.claro;
+    expect(_contraste(c.borda, c.superficie), greaterThanOrEqualTo(3));
+    expect(_contraste(c.bordaControle, c.superficie), greaterThanOrEqualTo(4));
+    expect(_contraste(c.campo, c.superficie), greaterThanOrEqualTo(4.5));
+  });
 }

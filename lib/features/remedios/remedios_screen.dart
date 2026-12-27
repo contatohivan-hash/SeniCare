@@ -202,7 +202,7 @@ class _Etiqueta extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.suave,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: c.borda),
+        border: c.temaEscuro ? Border.all(color: c.borda) : null,
       ),
       child: Text(
         texto,

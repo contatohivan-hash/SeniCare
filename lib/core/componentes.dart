@@ -308,30 +308,19 @@ class AvatarRemedio extends StatelessWidget {
       child: IconeCapsula(tamanho: raio * 1.1, cor: c.destaque),
     );
     final int px = (d * MediaQuery.devicePixelRatioOf(context)).round();
-    // No tema Claro o círculo #E8EEF6 sumia sobre o card branco: ganha um
-    // contorno.
-    return DecoratedBox(
-      position: DecorationPosition.foreground,
-      decoration: c.tema == TemaApp.claro
-          ? BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: c.borda, width: 1.2),
-            )
-          : const BoxDecoration(),
-      child: ClipOval(
-        child: SizedBox(
-          width: d,
-          height: d,
-          child: fotoPath == null
-              ? semFoto
-              : Image.file(
-                  File(fotoPath!),
-                  fit: BoxFit.cover,
-                  cacheWidth: px,
-                  gaplessPlayback: true,
-                  errorBuilder: (_, _, _) => semFoto,
-                ),
-        ),
+    return ClipOval(
+      child: SizedBox(
+        width: d,
+        height: d,
+        child: fotoPath == null
+            ? semFoto
+            : Image.file(
+                File(fotoPath!),
+                fit: BoxFit.cover,
+                cacheWidth: px,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => semFoto,
+              ),
       ),
     );
   }

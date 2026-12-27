@@ -45,9 +45,9 @@ class VidroLiquido extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: raio,
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x3D000000),
+            color: c.sombra ?? const Color(0x3D000000),
             blurRadius: 18,
             blurStyle: BlurStyle.outer,
           ),

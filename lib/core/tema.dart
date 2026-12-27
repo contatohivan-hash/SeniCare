@@ -157,25 +157,24 @@ class CoresSeniCare extends ThemeExtension<CoresSeniCare> {
     fundoGradiente: LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,
-      colors: [Color(0xFFF1F5FC), Color(0xFFE6ECF6)],
+      colors: [Color(0xFFF8FAFF), Color(0xFFE8F0FC)],
     ),
     manchas: [
-      ManchaDeLuz(0.95, 0.06, 0.85, Color(0x4D1565C0)),
-      ManchaDeLuz(0.0, 0.42, 0.75, Color(0x3806B6D4)),
-      ManchaDeLuz(1.0, 0.78, 0.8, Color(0x2E7C3AED)),
-      ManchaDeLuz(0.2, 1.0, 0.7, Color(0x2E1565C0)),
+      ManchaDeLuz(1.0, 0.0, 1.0, Color(0x261E88E5)),
+      ManchaDeLuz(0.0, 0.6, 1.0, Color(0x121E88E5)),
+      ManchaDeLuz(1.0, 1.0, 0.9, Color(0x1A1565C0)),
     ],
-    fundo: Color(0xFFEDF1F6),
+    fundo: Color(0xFFF1F6FE),
     janela: Colors.white,
-    vidro: [Color(0xD4FFFFFF), Color(0xA6FFFFFF)],
+    vidro: [Color(0xFAFFFFFF), Color(0xE6FFFFFF)],
     vidroFlutuante: Color(0xB3FFFFFF),
     brilhoDaBorda: Colors.white,
-    sombra: Color(0x2E1E3A8A),
+    sombra: Color(0x1F1565C0),
     superficie: Colors.white,
     // Antes #C9D2DE (1,5:1 sobre o branco): as bordas sumiam no tema
     // Claro. Agora 3:1 nos cards e 4,3:1 nos controles.
-    borda: Color(0xFF8796AB),
-    bordaControle: Color(0xFF6E7B8F),
+    borda: Color(0xFF7D95BA),
+    bordaControle: Color(0xFF607BA6),
     texto: Color(0xFF0F172A), // 17:1
     textoSecundario: Color(0xFF475569), // 7,5:1
     destaque: azulMarca,
@@ -183,12 +182,12 @@ class CoresSeniCare extends ThemeExtension<CoresSeniCare> {
     sucesso: Color(0xFF15803D),
     atencao: Color(0xFFB45309),
     perigo: Color(0xFFC62828),
-    suave: Color(0xFFE8EEF6),
+    suave: Color(0xFFE1EBFA),
     // O trilho em #E8EEF6 sumia sobre o branco: o anel do relatório parecia
     // um semicírculo e a barra de progresso não aparecia.
-    trilha: Color(0xFFB9C5D5),
-    campo: Color(0xFF6B778A), // 4,5:1 — contorno claramente visível
-    barraNavegacao: Color(0xFFE6ECF6),
+    trilha: Color(0xFFBFD1EA),
+    campo: Color(0xFF5C749B), // 4,5:1 — contorno claramente visível
+    barraNavegacao: Color(0xFFE8F0FC),
     barraDeStatus: SystemUiOverlayStyle.dark,
   );
 
@@ -502,7 +501,7 @@ ThemeData construirTema(TemaApp tema) {
     ),
     sliderTheme: SliderThemeData(
       activeTrackColor: c.destaque,
-      inactiveTrackColor: c.suave,
+      inactiveTrackColor: c.trilha,
       thumbColor: c.destaque,
       overlayColor: c.destaque.withValues(alpha: 0.12),
       valueIndicatorColor: c.destaque,
@@ -511,7 +510,11 @@ ThemeData construirTema(TemaApp tema) {
         fontWeight: FontWeight.w700,
       ),
     ),
-    dividerTheme: DividerThemeData(color: c.borda, thickness: 1, space: 24),
+    dividerTheme: DividerThemeData(
+      color: tema == TemaApp.claro ? c.trilha : c.borda,
+      thickness: 1,
+      space: 24,
+    ),
     listTileTheme: ListTileThemeData(
       iconColor: c.texto,
       textColor: c.texto,

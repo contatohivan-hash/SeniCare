@@ -48,6 +48,9 @@ SAL = re.compile(r"\b(" + "|".join(SAIS) + r")\b")
 # lista o ácido e o sal: "ácido clavulânico, clavulanato de potássio").
 CANONICO = {
     "acido clavulanico": "clavulanato", "clavulanato de potassio": "clavulanato",
+    "carbonato calcio": "carbonato de cálcio",
+    "vacina herpes-zoster (atenuada)": "vacina herpes-zóster",
+    "vacina herpes-zoster (recombinante)": "vacina herpes-zóster",
     "glicazida": "gliclazida", "pemetrexede dissodico": "pemetrexede",
 }
 

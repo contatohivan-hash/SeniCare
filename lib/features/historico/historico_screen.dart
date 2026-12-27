@@ -172,12 +172,21 @@ class _HistoricoState extends ConsumerState<HistoricoScreen> {
             final Color cor = r.perdidas == 0
                 ? c.sucesso
                 : (r.tomadas == 0 ? c.perigo : c.atencao);
+            final bool sobreCirculo =
+                isSameDay(dia, _diaSelecionado) ||
+                isSameDay(dia, DateTime.now());
             return Positioned(
-              bottom: 4,
+              bottom: sobreCirculo ? 0 : 4,
               child: Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: cor, shape: BoxShape.circle),
+                width: sobreCirculo ? 12 : 8,
+                height: sobreCirculo ? 12 : 8,
+                decoration: BoxDecoration(
+                  color: cor,
+                  shape: BoxShape.circle,
+                  border: sobreCirculo
+                      ? Border.all(color: c.janela, width: 2)
+                      : null,
+                ),
               ),
             );
           },
