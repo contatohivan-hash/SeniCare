@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 
+import '../services/med_photo.dart';
 import 'preferencias.dart';
 import 'morph.dart';
 import 'tema.dart';
@@ -136,6 +137,12 @@ class _CartaoState extends State<Cartao> {
     );
   }
 }
+
+Rect origemDoCompartilhamento(BuildContext context) => Rect.fromCenter(
+  center: MediaQuery.sizeOf(context).center(Offset.zero),
+  width: 1,
+  height: 1,
+);
 
 /// Título de tela na fonte caligráfica da marca (como o "Olá").
 class TituloCaligrafico extends StatelessWidget {
@@ -315,7 +322,7 @@ class AvatarRemedio extends StatelessWidget {
         child: fotoPath == null
             ? semFoto
             : Image.file(
-                File(fotoPath!),
+                File(MedPhotoStorage.caminhoAtual(fotoPath!)),
                 fit: BoxFit.cover,
                 cacheWidth: px,
                 gaplessPlayback: true,

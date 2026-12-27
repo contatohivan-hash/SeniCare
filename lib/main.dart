@@ -21,6 +21,7 @@ import 'core/estado.dart';
 import 'core/formatos.dart';
 import 'core/vidro.dart';
 import 'features/app.dart';
+import 'services/med_photo.dart';
 import 'services/notification_service.dart';
 import 'services/sincronizacao_em_segundo_plano.dart';
 
@@ -32,10 +33,11 @@ Future<void> main() async {
 
   // As preparações são independentes: em paralelo, a abertura fica
   // mais rápida (sobretudo em aparelhos antigos, com armazenamento lento).
-  final (_, _, _, SharedPreferences prefs) = await (
+  final (_, _, _, _, SharedPreferences prefs) = await (
     initializeDateFormatting('pt_BR'),
     notificacoes.init(),
     LenteDeVidro.carregar(),
+    MedPhotoStorage.preparar(),
     SharedPreferences.getInstance(),
   ).wait;
 

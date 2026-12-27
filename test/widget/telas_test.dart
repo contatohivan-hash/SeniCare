@@ -394,6 +394,39 @@ void main() {
       expect(a.notificacoes.sincronizacoes, 1);
     });
 
+    testWidgets(
+      'no iPhone mostra só o que existe no iPhone',
+      (t) async {
+        await abrir(t, tela);
+        expect(find.text('Vibração'), findsNothing);
+        expect(find.text('Alarme do iPhone'), findsOneWidget);
+        expect(find.text('Sem restrição de bateria'), findsNothing);
+        expect(find.textContaining('Envie um convite'), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      'iPhone antigo não oferece o alarme nativo',
+      (t) async {
+        await abrir(
+          t,
+          tela,
+          dados: (a) async => a.notificacoes.saude = const AlarmHealth(
+            notificacoes: true,
+            alarmesExatos: true,
+            telaCheia: true,
+            sobreporApps: true,
+            semOtimizacaoDeBateria: true,
+            alarmeNativo: false,
+          ),
+        );
+        expect(find.text('Alarme do iPhone'), findsNothing);
+        expect(find.text('Notificações'), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
     testWidgets('licenças mostram o autor', (t) async {
       await abrir(t, tela);
       await t.tap(find.text('Licenças'));

@@ -30,9 +30,12 @@ class IndicarApp {
 
   static bool get temLink => linkDeDownload.isNotEmpty;
 
-  /// Mensagem com o link de download.
-  static Future<void> enviarLink() => SharePlus.instance.share(
-    ShareParams(text: '$_convite\nBaixe aqui: $linkDeDownload'),
+  /// Mensagem com o link de download, quando houver um publicado.
+  static Future<void> enviarConvite(Rect origem) => SharePlus.instance.share(
+    ShareParams(
+      text: temLink ? '$_convite\nBaixe aqui: $linkDeDownload' : _convite,
+      sharePositionOrigin: origem,
+    ),
   );
 
   /// Copia o APK instalado para a pasta temporária com um nome amigável

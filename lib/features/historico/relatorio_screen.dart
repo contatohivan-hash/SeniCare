@@ -67,7 +67,7 @@ class RelatorioScreen extends ConsumerWidget {
               IconButton(
                 tooltip: 'Compartilhar',
                 icon: const Icon(Icons.share_rounded),
-                onPressed: () => _compartilhar(dias.value!),
+                onPressed: () => _compartilhar(context, dias.value!),
               ),
           ],
         ),
@@ -100,7 +100,8 @@ class RelatorioScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _compartilhar(List<_Dia> dias) async {
+  Future<void> _compartilhar(BuildContext context, List<_Dia> dias) async {
+    final Rect origem = origemDoCompartilhamento(context);
     final int tomadas = dias.fold(0, (s, d) => s + d.agenda.tomadas);
     final int total = dias.fold(0, (s, d) => s + d.agenda.consideradas);
     final StringBuffer texto = StringBuffer()
@@ -131,7 +132,9 @@ class RelatorioScreen extends ConsumerWidget {
         );
       }
     }
-    await SharePlus.instance.share(ShareParams(text: texto.toString()));
+    await SharePlus.instance.share(
+      ShareParams(text: texto.toString(), sharePositionOrigin: origem),
+    );
   }
 }
 

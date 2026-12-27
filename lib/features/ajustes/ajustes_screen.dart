@@ -24,6 +24,7 @@ class AjustesScreen extends ConsumerWidget {
     final ControladorPreferencias ctrl = ref.read(
       preferenciasProvider.notifier,
     );
+    final bool iphone = _ehIphone(context);
     return ListView(
       padding: EdgeInsets.only(
         bottom: 24 + MediaQuery.paddingOf(context).bottom,
@@ -133,12 +134,13 @@ class AjustesScreen extends ConsumerWidget {
                       secondary: const Icon(Icons.volume_up_rounded),
                       onChanged: ctrl.definirSom,
                     ),
-                    SwitchListTile(
-                      value: p.vibracaoAlarme,
-                      title: const Text('Vibração'),
-                      secondary: const Icon(Icons.vibration_rounded),
-                      onChanged: ctrl.definirVibracao,
-                    ),
+                    if (!iphone)
+                      SwitchListTile(
+                        value: p.vibracaoAlarme,
+                        title: const Text('Vibração'),
+                        secondary: const Icon(Icons.vibration_rounded),
+                        onChanged: ctrl.definirVibracao,
+                      ),
                   ],
                 ),
               ),
@@ -186,7 +188,9 @@ class AjustesScreen extends ConsumerWidget {
                       leading: const Icon(Icons.favorite_border_rounded),
                       title: const Text('Indicar o SeniCare'),
                       subtitle: Text(
-                        'Envie o aplicativo para um amigo ou familiar',
+                        iphone
+                            ? 'Envie um convite para um amigo ou familiar'
+                            : 'Envie o aplicativo para um amigo ou familiar',
                         style: context.textos.bodySmall,
                       ),
                       onTap: () => _indicar(context),
@@ -258,6 +262,7 @@ class AjustesScreen extends ConsumerWidget {
       );
 
   Future<void> _compartilharLista(BuildContext context, WidgetRef ref) async {
+    final Rect origem = origemDoCompartilhamento(context);
     final List<Medicamento> meds = await ref.read(repositorioProvider).ativos();
     if (!context.mounted) return;
     if (meds.isEmpty) {
@@ -272,9 +277,14 @@ class AjustesScreen extends ConsumerWidget {
       if (m.textoMotivo != null) t.writeln('  Para: ${m.textoMotivo}');
       if (m.dataFim != null) t.writeln('  Até ${dataCurta(m.dataFim!)}');
     }
-    await SharePlus.instance.share(ShareParams(text: t.toString()));
+    await SharePlus.instance.share(
+      ShareParams(text: t.toString(), sharePositionOrigin: origem),
+    );
   }
 }
+
+bool _ehIphone(BuildContext context) =>
+    Theme.of(context).platform == TargetPlatform.iOS;
 
 /// Autor do aplicativo, exibido em Ajustes > Licenças.
 const String desenvolvedor = 'Hivan Rossinolli';
@@ -282,8 +292,10 @@ const String desenvolvedor = 'Hivan Rossinolli';
 /// Com link publicado, pergunta se envia o link ou o arquivo; sem link,
 /// envia direto o arquivo do aplicativo.
 Future<void> _indicar(BuildContext context) async {
-  String? escolha = 'arquivo';
-  if (IndicarApp.temLink) {
+  final Rect origem = origemDoCompartilhamento(context);
+  final bool iphone = _ehIphone(context);
+  String? escolha = iphone ? 'link' : 'arquivo';
+  if (IndicarApp.temLink && !iphone) {
     escolha = await mostrarFolha<String>(
       context,
       (ctx) => Padding(
@@ -308,7 +320,7 @@ Future<void> _indicar(BuildContext context) async {
     );
   }
   if (escolha == 'link') {
-    await IndicarApp.enviarLink();
+    await IndicarApp.enviarConvite(origem);
   } else if (escolha == 'arquivo') {
     final bool ok = await IndicarApp.enviarArquivo();
     if (!ok && context.mounted) {
@@ -369,6 +381,7 @@ class _SaudeDoAlarme extends ConsumerWidget {
       );
     }
 
+    final bool iphone = _ehIphone(context);
     return Cartao(
       child: Column(
         children: [
@@ -390,31 +403,40 @@ class _SaudeDoAlarme extends ConsumerWidget {
             'notifications',
             essencial: true,
           ),
-          item(
-            'Alarmes no horário exato',
-            'Garante que o alarme toque no minuto certo.',
-            s.alarmesExatos,
-            'exactAlarms',
-            essencial: true,
-          ),
-          item(
-            'Alarme em tela cheia',
-            'Mostra o alarme ocupando a tela, mesmo bloqueada.',
-            s.telaCheia,
-            'fullScreen',
-          ),
-          item(
-            'Abrir por cima de outros apps',
-            'Abre o alarme sozinho mesmo com o celular em uso.',
-            s.sobreporApps,
-            'overlay',
-          ),
-          item(
-            'Sem restrição de bateria',
-            'Impede que a economia de bateria atrase os alarmes.',
-            s.semOtimizacaoDeBateria,
-            'batteryUnrestricted',
-          ),
+          if (iphone && s.alarmeNativo)
+            item(
+              'Alarme do iPhone',
+              'Toca na hora certa, mesmo com o iPhone no silencioso.',
+              s.telaCheia,
+              'fullScreen',
+            ),
+          if (!iphone) ...[
+            item(
+              'Alarmes no horário exato',
+              'Garante que o alarme toque no minuto certo.',
+              s.alarmesExatos,
+              'exactAlarms',
+              essencial: true,
+            ),
+            item(
+              'Alarme em tela cheia',
+              'Mostra o alarme ocupando a tela, mesmo bloqueada.',
+              s.telaCheia,
+              'fullScreen',
+            ),
+            item(
+              'Abrir por cima de outros apps',
+              'Abre o alarme sozinho mesmo com o celular em uso.',
+              s.sobreporApps,
+              'overlay',
+            ),
+            item(
+              'Sem restrição de bateria',
+              'Impede que a economia de bateria atrase os alarmes.',
+              s.semOtimizacaoDeBateria,
+              'batteryUnrestricted',
+            ),
+          ],
         ],
       ),
     );

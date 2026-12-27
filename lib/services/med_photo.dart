@@ -21,9 +21,27 @@ class MedPhotoStorage {
   static const double ladoMaximo = 720;
   static const int qualidadeJpeg = 80;
 
+  static const String _nomeDaPasta = 'fotos_remedios';
+  static String? _raiz;
+
+  static Future<void> preparar() async {
+    if (!Platform.isIOS) return;
+    _raiz = (await getApplicationDocumentsDirectory()).path;
+  }
+
+  static String caminhoAtual(String caminho) => resolver(caminho, _raiz);
+
+  @visibleForTesting
+  static String resolver(String caminho, String? raiz) {
+    if (raiz == null || !p.split(caminho).contains(_nomeDaPasta)) {
+      return caminho;
+    }
+    return p.join(raiz, _nomeDaPasta, p.basename(caminho));
+  }
+
   static Future<Directory> _pasta() async {
     final Directory docs = await getApplicationDocumentsDirectory();
-    final Directory pasta = Directory(p.join(docs.path, 'fotos_remedios'));
+    final Directory pasta = Directory(p.join(docs.path, _nomeDaPasta));
     if (!await pasta.exists()) await pasta.create(recursive: true);
     return pasta;
   }
@@ -56,8 +74,9 @@ class MedPhotoStorage {
     if (caminho == null) return;
     try {
       final Directory pasta = await _pasta();
-      if (!p.isWithin(pasta.path, caminho)) return;
-      final File arquivo = File(caminho);
+      final String atual = caminhoAtual(caminho);
+      if (!p.isWithin(pasta.path, atual)) return;
+      final File arquivo = File(atual);
       if (await arquivo.exists()) await arquivo.delete();
     } catch (e) {
       if (kDebugMode) debugPrint('[Fotos] Falha ao apagar: $e');

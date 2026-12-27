@@ -50,6 +50,7 @@ class AlarmHealth {
   final bool telaCheia;
   final bool sobreporApps;
   final bool semOtimizacaoDeBateria;
+  final bool alarmeNativo;
 
   const AlarmHealth({
     required this.notificacoes,
@@ -57,6 +58,7 @@ class AlarmHealth {
     required this.telaCheia,
     required this.sobreporApps,
     required this.semOtimizacaoDeBateria,
+    this.alarmeNativo = true,
   });
 
   /// Sem estas duas o alarme simplesmente não toca (ou toca atrasado).
@@ -99,6 +101,7 @@ class _AvisoDesejado {
   final tz.TZDateTime quando;
   final String payload;
   final NotificationDetails detalhes;
+  final NotificationDetails? detalhesSemAlarmeNativo;
   final bool telaCheia;
   final int medId;
 
@@ -109,6 +112,7 @@ class _AvisoDesejado {
     required this.quando,
     required this.payload,
     required this.detalhes,
+    this.detalhesSemAlarmeNativo,
     required this.telaCheia,
     required this.medId,
   });
@@ -148,6 +152,8 @@ class NotificationService {
     porta?.send('atualizar');
   }
 
+  static const String _categoriaDaDose = 'senicare.dose';
+  static const String _somDoIphone = 'alarme.wav';
   static const String acaoTomei = 'tomei';
   static const String acaoAdiar = 'adiar';
   static const Duration duracaoAdiamento = Duration(minutes: 10);
@@ -201,12 +207,21 @@ class NotificationService {
     await _configurarFusoHorario();
     try {
       await _plugin.initialize(
-        settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        settings: InitializationSettings(
+          android: const AndroidInitializationSettings('@mipmap/ic_launcher'),
           iOS: DarwinInitializationSettings(
             requestAlertPermission: false,
             requestBadgePermission: false,
             requestSoundPermission: false,
+            notificationCategories: [
+              DarwinNotificationCategory(
+                _categoriaDaDose,
+                actions: [
+                  DarwinNotificationAction.plain(acaoTomei, 'Tomei'),
+                  DarwinNotificationAction.plain(acaoAdiar, 'Adiar 10 min'),
+                ],
+              ),
+            ],
           ),
         ),
         onDidReceiveNotificationResponse: _aoTocarNotificacao,
@@ -307,6 +322,8 @@ class NotificationService {
             IOSFlutterLocalNotificationsPlugin
           >()
           ?.requestPermissions(alert: true, badge: true, sound: true);
+      await _pedirAlarmeDoIphone();
+      await sincronizarAlarmes();
       return;
     }
     final android = _android;
@@ -321,18 +338,37 @@ class NotificationService {
     }
   }
 
+  Future<void> _pedirAlarmeDoIphone() async {
+    try {
+      await _nativo.invokeMethod<bool>('pedirPermissaoDeAlarme');
+    } catch (e) {
+      _log('Falha ao pedir permissão de alarme: $e');
+    }
+  }
+
+  bool? _alarmeNativoPermitido;
+
+  void _acompanharAlarmeNativo(bool permitido) {
+    final bool mudou =
+        _alarmeNativoPermitido != null && _alarmeNativoPermitido != permitido;
+    _alarmeNativoPermitido = permitido;
+    if (mudou) unawaited(sincronizarAlarmes());
+  }
+
   Future<AlarmHealth> verificarSaudeDoAlarme() async {
     try {
       final Map<String, dynamic>? r = await _nativo
           .invokeMapMethod<String, dynamic>('getAlarmHealth');
       if (r == null) return AlarmHealth.desconhecido;
       bool b(String k) => r[k] as bool? ?? true;
+      if (Platform.isIOS) _acompanharAlarmeNativo(b('fullScreen'));
       return AlarmHealth(
         notificacoes: b('notifications'),
         alarmesExatos: b('exactAlarms'),
         telaCheia: b('fullScreen'),
         sobreporApps: b('overlay'),
         semOtimizacaoDeBateria: b('batteryUnrestricted'),
+        alarmeNativo: b('alarmeNativo'),
       );
     } catch (e) {
       return AlarmHealth.desconhecido;
@@ -356,6 +392,12 @@ class NotificationService {
     } catch (e) {
       _log('Falha ao abrir configuração "$tipo": $e');
     }
+  }
+
+  Future<bool?> _alarmeNativoLigado(Preferencias prefs) async {
+    if (!prefs.modoAviso.telaCheia) return false;
+    if (Platform.isIOS && !prefs.somAlarme) return false;
+    return _temPermissaoDeOverlay();
   }
 
   /// null = não dá para saber neste motor (segundo plano).
@@ -393,7 +435,9 @@ class NotificationService {
         return AlarmLaunchInfo(
           medicamentoId: medId,
           notificationId: notificationId,
-          horarioDose: await horarioDaDose(notificationId),
+          horarioDose:
+              _instante(r?['doseMillis']) ??
+              await horarioDaDose(notificationId),
         );
       }
     } catch (e) {
@@ -421,9 +465,23 @@ class NotificationService {
       alarmePendente.value = AlarmLaunchInfo(
         medicamentoId: medId,
         notificationId: notificationId,
-        horarioDose: await horarioDaDose(notificationId),
+        horarioDose:
+            _instante(args['doseMillis']) ??
+            await horarioDaDose(notificationId),
       );
     });
+    if (Platform.isIOS) unawaited(_avisarInterfacePronta());
+  }
+
+  static DateTime? _instante(Object? ms) =>
+      ms is int ? DateTime.fromMillisecondsSinceEpoch(ms) : null;
+
+  Future<void> _avisarInterfacePronta() async {
+    try {
+      await _nativo.invokeMethod('interfacePronta');
+    } catch (e) {
+      _log('Falha ao avisar que a interface está pronta: $e');
+    }
   }
 
   void _aoTocarNotificacao(NotificationResponse r) {
@@ -472,6 +530,7 @@ class NotificationService {
     } else if (r.actionId == acaoAdiar) {
       await adiar(med, horarioDose: p.dose);
     }
+    if (Platform.isIOS) await sincronizarAlarmes();
   }
 
   // ---------------------------------------------------------------------
@@ -526,15 +585,16 @@ class NotificationService {
     final ModoAviso modo = prefs.modoAviso;
     // null = motor de segundo plano: não dá para consultar nem mexer no
     // overlay; os existentes ficam como estão.
-    final bool? overlay = modo.telaCheia
-        ? await _temPermissaoDeOverlay()
-        : false;
+    final bool? overlay = await _alarmeNativoLigado(prefs);
+    final bool alarmeDoIphone = Platform.isIOS && overlay == true;
 
     final List<Medicamento> meds = await Repositorio.instance.ativos();
     final Set<int> idsAtivos = {for (final m in meds) m.id};
 
     final int porOcorrencia =
-        1 + (modo.lembretePrevio ? 1 : 0) + (overlay != false ? 1 : 0);
+        1 +
+        (modo.lembretePrevio ? 1 : 0) +
+        (overlay != false && !Platform.isIOS ? 1 : 0);
     final int limitePorMed = meds.isEmpty
         ? 0
         : (_orcamento ~/ (meds.length * porOcorrencia)).clamp(
@@ -559,7 +619,8 @@ class NotificationService {
       // som/vibração mudarem, o payload muda e o aviso é reagendado.
       final int assinatura = _hashEstavel(
         '${med.nome}|${med.textoDose}|${modo.valor}|${prefs.somAlarme}|'
-        '${prefs.vibracaoAlarme}|${duracaoDoAlarme.inSeconds}',
+        '${prefs.vibracaoAlarme}|${duracaoDoAlarme.inSeconds}'
+        '${Platform.isIOS ? '|$alarmeDoIphone' : ''}',
       );
       final String complemento = med.textoDose == null
           ? ''
@@ -583,7 +644,12 @@ class NotificationService {
           quando: tz.TZDateTime.from(dose, tz.local),
           payload:
               'alarm:${med.id}:$idAlarme:$assinatura:${dose.millisecondsSinceEpoch}',
-          detalhes: _detalhesDoAlarme(prefs, comAcoes: true),
+          detalhes: _detalhesDoAlarme(
+            prefs,
+            comAcoes: true,
+            discreta: alarmeDoIphone,
+          ),
+          detalhesSemAlarmeNativo: _detalhesDoAlarme(prefs, comAcoes: true),
           telaCheia: modo.telaCheia,
         );
 
@@ -614,6 +680,12 @@ class NotificationService {
     final List<PendingNotificationRequest> pendentes = await _plugin
         .pendingNotificationRequests();
     final Set<int> mantidos = {};
+    if (Platform.isIOS) {
+      await _manterAlarmesNativos([
+        for (final a in desejados.values)
+          if (a.telaCheia && alarmeDoIphone) a.id,
+      ]);
+    }
     int cancelados = 0;
     for (final p in pendentes) {
       final _Payload? info = _Payload.ler(p.payload);
@@ -651,6 +723,14 @@ class NotificationService {
       '$cancelados cancelados, ${mantidos.length} mantidos '
       '(limite/remédio: $limitePorMed, overlay: $overlay)',
     );
+  }
+
+  Future<void> _manterAlarmesNativos(List<int> ids) async {
+    try {
+      await _nativo.invokeMethod('manterAlarmes', {'ids': ids});
+    } catch (e) {
+      _log('Falha ao conferir os alarmes do iPhone: $e');
+    }
   }
 
   _AvisoDesejado? _avisoDeEstoque(Medicamento med, DateTime agora) {
@@ -713,6 +793,7 @@ class NotificationService {
   NotificationDetails _detalhesDoAlarme(
     Preferencias prefs, {
     required bool comAcoes,
+    bool discreta = false,
   }) {
     final bool telaCheia = prefs.modoAviso.telaCheia;
     final bool som = prefs.somAlarme;
@@ -753,8 +834,13 @@ class NotificationService {
               ]
             : null,
       ),
-      iOS: const DarwinNotificationDetails(
-        interruptionLevel: InterruptionLevel.timeSensitive,
+      iOS: DarwinNotificationDetails(
+        categoryIdentifier: comAcoes ? _categoriaDaDose : null,
+        presentSound: som && !discreta,
+        sound: som && telaCheia && !discreta ? _somDoIphone : null,
+        interruptionLevel: discreta
+            ? InterruptionLevel.passive
+            : InterruptionLevel.timeSensitive,
       ),
     );
   }
@@ -771,16 +857,20 @@ class NotificationService {
   /// Agenda com proteção: se falhar com tela cheia (ex.: SecurityException
   /// sem USE_FULL_SCREEN_INTENT no Android 14+), tenta de novo sem ela.
   Future<void> _agendar(_AvisoDesejado aviso, {required bool? overlay}) async {
+    bool alarmeNativo = false;
     if (aviso.telaCheia && overlay != null) {
-      await _overlay(aviso, ativo: overlay);
+      alarmeNativo = await _overlay(aviso, ativo: overlay);
     }
+    final NotificationDetails detalhes = alarmeNativo
+        ? aviso.detalhes
+        : aviso.detalhesSemAlarmeNativo ?? aviso.detalhes;
     try {
       await _plugin.zonedSchedule(
         id: aviso.id,
         title: aviso.titulo,
         body: aviso.corpo,
         scheduledDate: aviso.quando,
-        notificationDetails: aviso.detalhes,
+        notificationDetails: detalhes,
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         payload: aviso.payload,
       );
@@ -809,19 +899,27 @@ class NotificationService {
 
   /// Alarme nativo que abre o app por cima de qualquer outro (só com a
   /// permissão "Exibir sobre outros apps").
-  Future<void> _overlay(_AvisoDesejado aviso, {required bool ativo}) async {
+  Future<bool> _overlay(_AvisoDesejado aviso, {required bool ativo}) async {
     if (!ativo) {
       await _cancelarOverlay(aviso.id);
-      return;
+      return false;
     }
     try {
-      await _nativo.invokeMethod('scheduleOverlayAlarm', {
+      final Object? r = await _nativo.invokeMethod('scheduleOverlayAlarm', {
         'medId': aviso.medId,
         'notificationId': aviso.id,
         'triggerAtMillis': aviso.quando.millisecondsSinceEpoch,
+        if (Platform.isIOS) ...{
+          'titulo': aviso.titulo,
+          'doseMillis': _Payload.ler(
+            aviso.payload,
+          )?.dose?.millisecondsSinceEpoch,
+        },
       });
+      return r != false;
     } catch (e) {
       _log('Falha ao agendar overlay: $e');
+      return false;
     }
   }
 
@@ -940,6 +1038,7 @@ class NotificationService {
   Future<void> adiar(Medicamento med, {DateTime? horarioDose}) async {
     final Preferencias prefs = await Preferencias.lerAtualizado();
     final int id = _idAdiamento(med.id);
+    final bool? overlay = await _alarmeNativoLigado(prefs);
     await _cancelar(id);
     final String complemento = med.textoDose == null
         ? ''
@@ -953,12 +1052,15 @@ class NotificationService {
         quando: tz.TZDateTime.now(tz.local).add(duracaoAdiamento),
         payload:
             'snooze:${med.id}:$id:0:${horarioDose?.millisecondsSinceEpoch ?? ''}',
-        detalhes: _detalhesDoAlarme(prefs, comAcoes: true),
+        detalhes: _detalhesDoAlarme(
+          prefs,
+          comAcoes: true,
+          discreta: Platform.isIOS && overlay == true,
+        ),
+        detalhesSemAlarmeNativo: _detalhesDoAlarme(prefs, comAcoes: true),
         telaCheia: prefs.modoAviso.telaCheia,
       ),
-      overlay: prefs.modoAviso.telaCheia
-          ? await _temPermissaoDeOverlay()
-          : false,
+      overlay: overlay,
     );
   }
 }

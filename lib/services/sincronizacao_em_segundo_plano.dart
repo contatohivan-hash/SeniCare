@@ -14,6 +14,7 @@ import 'package:workmanager/workmanager.dart';
 import 'notification_service.dart';
 
 const String _tarefaSincronizar = 'senicare.sincronizar_alarmes';
+const Duration _intervalo = Duration(hours: 6);
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
@@ -32,13 +33,15 @@ void callbackDispatcher() {
 
 /// Registra a tarefa periódica (idempotente: 'keep' não duplica).
 Future<void> agendarSincronizacaoPeriodica() async {
-  if (defaultTargetPlatform != TargetPlatform.android) return;
+  final bool iphone = defaultTargetPlatform == TargetPlatform.iOS;
+  if (!iphone && defaultTargetPlatform != TargetPlatform.android) return;
   try {
     await Workmanager().initialize(callbackDispatcher);
     await Workmanager().registerPeriodicTask(
       _tarefaSincronizar,
       _tarefaSincronizar,
-      frequency: const Duration(hours: 6),
+      frequency: _intervalo,
+      initialDelay: iphone ? _intervalo : null,
       existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
   } catch (e) {

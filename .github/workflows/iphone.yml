@@ -1,0 +1,75 @@
+name: iPhone
+
+on:
+  push:
+    branches: [main, iphone]
+  workflow_dispatch:
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compilar:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.41.7'
+          cache: true
+      - run: flutter pub get
+      - run: flutter build ios --release --no-codesign
+      - name: Montar o IPA sem assinatura
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ipa/Payload/
+          cd build/ipa && zip -qry SeniCare-sem-assinatura.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SeniCare-iPhone
+          path: build/ipa/SeniCare-sem-assinatura.ipa
+
+  simulador:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.41.7'
+          cache: true
+      - run: flutter pub get
+      - name: Ligar o simulador
+        run: |
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          aparelhos = json.load(sys.stdin)['devices']
+          print([a['udid'] for v in sorted(aparelhos) if 'iOS' in v for a in aparelhos[v] if a['name'] == 'iPhone 17'][-1])")
+          echo "SIMULADOR=$ID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$ID"
+          xcrun simctl bootstatus "$ID" -b
+      - name: Percorrer as telas
+        run: >
+          flutter drive
+          --driver=test_driver/integration_test.dart
+          --target=integration_test/telas_do_iphone_test.dart
+          -d "$SIMULADOR"
+      - name: Testes nativos
+        run: >
+          xcodebuild test
+          -workspace ios/Runner.xcworkspace
+          -scheme Runner
+          -destination "id=$SIMULADOR"
+          -only-testing:RunnerTests
+          CODE_SIGNING_ALLOWED=NO
+          | tail -40
+        shell: bash -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prints-iphone
+          path: build/prints/iphone

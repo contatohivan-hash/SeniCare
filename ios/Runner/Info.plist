@@ -5,7 +5,11 @@
 		<key>CADisableMinimumFrameDurationOnPhone</key>
 		<true/>
 		<key>CFBundleDevelopmentRegion</key>
-		<string>$(DEVELOPMENT_LANGUAGE)</string>
+		<string>pt-BR</string>
+		<key>CFBundleLocalizations</key>
+		<array>
+			<string>pt-BR</string>
+		</array>
 		<key>CFBundleDisplayName</key>
 		<string>SeniCare</string>
 		<key>CFBundleExecutable</key>
@@ -24,6 +28,22 @@
 		<string>????</string>
 		<key>CFBundleVersion</key>
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
+		<key>BGTaskSchedulerPermittedIdentifiers</key>
+		<array>
+			<string>senicare.sincronizar_alarmes</string>
+		</array>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>fetch</string>
+		</array>
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
+		<key>NSAlarmKitUsageDescription</key>
+		<string>O SeniCare toca o alarme na hora de tomar cada remédio, mesmo com o iPhone no silencioso.</string>
+		<key>NSCameraUsageDescription</key>
+		<string>A câmera é usada para fotografar a caixa do remédio e facilitar a identificação.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>O SeniCare usa a foto que você escolher para identificar o remédio.</string>
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
 		<key>UIApplicationSceneManifest</key>
