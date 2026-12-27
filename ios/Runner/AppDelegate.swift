@@ -15,8 +15,12 @@ import workmanager_apple
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     UNUserNotificationCenter.current().delegate = self
-    FlutterLocalNotificationsPlugin.setPluginRegistrantCallback(Self.registrarEmSegundoPlano)
-    WorkmanagerPlugin.setPluginRegistrantCallback(Self.registrarEmSegundoPlano)
+    FlutterLocalNotificationsPlugin.setPluginRegistrantCallback { registro in
+      AppDelegate.registrarEmSegundoPlano(registro)
+    }
+    WorkmanagerPlugin.setPluginRegistrantCallback { registro in
+      AppDelegate.registrarEmSegundoPlano(registro)
+    }
     WorkmanagerPlugin.registerPeriodicTask(
       withIdentifier: Self.tarefaDeSincronizacao,
       earliestBeginInSeconds: Self.intervaloDaSincronizacao

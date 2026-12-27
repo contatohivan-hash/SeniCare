@@ -66,9 +66,9 @@ final class PonteDoAlarme {
       }
     case "openPermissionSettings":
       Task { @MainActor in
-        if argumentos["kind"] as? String != "fullScreen" || !(await AlarmeDoIphone.pedirPermissao()) {
-          abrirAjustes()
-        }
+        let pedeAlarme = argumentos["kind"] as? String == "fullScreen"
+        let concedida = pedeAlarme ? await AlarmeDoIphone.pedirPermissao() : false
+        if !concedida { abrirAjustes() }
         resultado(nil)
       }
     default:
