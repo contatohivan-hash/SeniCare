@@ -58,11 +58,12 @@ void main() {
       const HoraDoDia(12, 0),
     ]);
 
-    await FlutterLocalNotificationsPlugin()
+    final bool? permitido = await FlutterLocalNotificationsPlugin()
         .resolvePlatformSpecificImplementation<
           IOSFlutterLocalNotificationsPlugin
         >()
-        ?.requestPermissions(provisional: true);
+        ?.requestPermissions(alert: true, sound: true, provisional: true);
+    expect(permitido, isTrue);
 
     await app.main();
     await assentar(6);
